@@ -48,6 +48,15 @@ python -m unittest discover -s tests -v
 
 The demo uses 30 hand-written synthetic posts. It exercises training, evaluation and model reload. Eight held-out examples are too few to estimate real-world performance.
 
+## Trace a prediction
+
+| Stage | Where to look |
+| --- | --- |
+| Read labelled posts and prepare train/test data | [Dataset loading](post_sentiment/data.py) and [splitting](post_sentiment/split.py) |
+| Represent text and fit classifiers | [Features](post_sentiment/features.py) and [models](post_sentiment/models.py) |
+| Compare models on the frozen test set | [Benchmark runner](post_sentiment/benchmark.py) and [metrics](post_sentiment/metrics.py) |
+| Run a prediction in the browser | [Local web app](post_sentiment/web.py) and [inference](post_sentiment/inference.py) |
+
 ## Use another dataset
 
 Supply a UTF-8 CSV with `text,label` columns and at least five distinct examples per class. The pipeline masks links and mentions, collapses exact normalised duplicates and rejects conflicts. It makes a seeded stratified split before fitting word and character TF-IDF. The output records macro-F1, accuracy, confusion matrices, class supports and the input file's SHA-256. Use a fresh output directory for each run.
