@@ -29,6 +29,74 @@ def download(page):
     return result.value.path().read_text()
 
 
+def check_design_system(context, address):
+    page = context.new_page()
+    page.emulate_media(color_scheme="dark", reduced_motion="reduce")
+    page.goto(address)
+    expect(page.locator("#total")).to_have_text("6")
+    expect(page.locator("body")).to_have_css("background-color", "rgb(11, 11, 15)")
+    assert page.locator("#loading i").first.evaluate("el => getComputedStyle(el, '::after').animationName") == "none"
+
+    def contrast(tokens):
+        def luminance(value):
+            channels = [int(value[i:i+2], 16) / 255 for i in (1, 3, 5)]
+            linear = [n / 12.92 if n <= .04045 else ((n + .055) / 1.055) ** 2.4 for n in channels]
+            return sum(n * weight for n, weight in zip(linear, (.2126, .7152, .0722), strict=True))
+
+        def ratio(a, b):
+            x, y = sorted([luminance(a), luminance(b)])
+            return (y + .05) / (x + .05)
+
+        for fg, bg in [
+            ("ink", "paper"), ("ink", "page"), ("muted", "paper"), ("link", "paper"),
+            ("negative", "negative-bg"), ("neutral", "neutral-bg"), ("positive", "positive-bg"),
+            ("warning", "warning-bg"),
+        ]:
+            assert ratio(tokens[fg], tokens[bg]) >= 4.5, (fg, bg, tokens)
+        for stop in re.findall(r"#[0-9a-f]{6}", tokens["gradient-action"]):
+            assert ratio("#ffffff", stop) >= 4.5, stop
+
+    for theme in ("dark", "light"):
+        page.locator("#theme").select_option(theme)
+        tokens = page.evaluate("""() => {
+          const style = getComputedStyle(document.documentElement);
+          const names = ['ink','paper','page','muted','link','negative','negative-bg','neutral','neutral-bg',
+            'positive','positive-bg','warning','warning-bg','gradient-action'];
+          return Object.fromEntries(names.map(key => [key, style.getPropertyValue('--' + key).trim().replace(/^#fff$/, '#ffffff')]));
+        }""")
+        contrast(tokens)
+        for width in (1280, 1024, 768, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        page.set_viewport_size({"width": 1440, "height": 950})
+        if theme == "dark":
+            capture(page, "inbox-dark")
+    page.locator("#density").select_option("compact")
+    expect(page.locator(".mention").first).to_have_css("padding-top", "10px")
+    page.reload()
+    expect(page.locator("#theme")).to_have_value("light")
+    expect(page.locator("#density")).to_have_value("compact")
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("link", name="Skip to queue")).to_be_focused()
+    page.keyboard.press("Enter")
+    first = page.locator(".mention").first
+    first.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#inspector-title")).to_be_focused()
+    review = page.get_by_role("button", name="Mark reviewed")
+    review.focus()
+    page.keyboard.press("Enter")
+    expect(review).to_have_attribute("aria-pressed", "true")
+    export = page.get_by_role("link", name="Export", exact=True)
+    export.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#export-dialog")).to_be_visible()
+    page.locator("#download").focus()
+    with page.expect_download():
+        page.keyboard.press("Enter")
+    page.close()
+
+
 def verify(browser, address, model):
     with browser.new_context(viewport={"width": 1440, "height": 950}, accept_downloads=True) as context:
         page = context.new_page()
@@ -143,6 +211,7 @@ def verify(browser, address, model):
         page.keyboard.press("Tab")
         expect(page.get_by_role("link", name="Skip to queue")).to_be_focused()
         assert not errors, errors
+        check_design_system(context, address)
 
     if not model:
         page = browser.new_page()

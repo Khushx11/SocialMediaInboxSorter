@@ -13,10 +13,19 @@ const margin = value => {
   return first - second;
 };
 const time = item => Date.parse(createdAt(item));
-const announce = message => { $('announcement').textContent = message; };
+let toastTimer;
+function announce(message, success = false) {
+  $('announcement').textContent = message;
+  clearTimeout(toastTimer);
+  const toast = $('toast');
+  toast.hidden = !success;
+  if (!success) return;
+  toast.textContent = message;
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+}
 let session, items = [], selected, pinned, current, storageAvailable = false;
-const compact = matchMedia("(max-width: 720px)");
-let pendingImport, stagedImport, importVersion = 0, analysisVersion = 0, displayLimit = 100;
+const compact = matchMedia("(max-width: 767px)");
+let pendingImport, validCount = 0, stagedImport, importVersion = 0, analysisVersion = 0, displayLimit = 100;
 let filter = 'All posts';
 const statusText = row => disposition(row).replaceAll('_', ' ');
 const active = () => items.find(item => item.id === selected);
@@ -71,7 +80,7 @@ for (const name of Object.keys(filters)) {
 }
 
 function priorityText(row) {
-  const chip = node('span', row.tier + ' · ' + row.reason, 'priority');
+  const chip = node('span', row.tier + ' · ' + row.reason, 'priority badge');
   chip.dataset.tier = row.tier;
   return chip;
 }
@@ -93,14 +102,24 @@ function renderQueue() {
     card.type = 'button';
     card.dataset.id = row.id;
     card.setAttribute('aria-pressed', String(row.id === selected));
+    const excerpt = node('span', row.text, 'excerpt');
+    excerpt.title = row.text;
+    const sentiment = node('span', row.prediction?.label || 'Abstained', 'sentiment badge');
+    if (row.prediction) sentiment.dataset.tone = row.prediction.label;
     card.append(node('strong', [row.platform, row.author, createdAt(row).slice(0, 10)].filter(Boolean).join(' · ') || 'Post'),
-      node('span', row.text, 'excerpt'),
-      node('span', `${row.prediction?.label || 'Abstained'} · Negative ${percent(row.prediction?.model_scores.negative)} · Margin ${points(row.margin)}`, 'metadata'),
+      excerpt, sentiment,
+      node('span', `Negative ${percent(row.prediction?.model_scores.negative)} · Margin ${points(row.margin)}`, 'metadata'),
       priorityText(row), node('span', statusText(row) + (row.source_label ? ' · ' + row.source_label : ''), 'metadata'));
     card.onclick = () => selectMention(row.id);
     return card;
   });
-  if (items.length && !matches.length) cards.push(node('p', 'No posts match these filters.'));
+  if (items.length && !matches.length) {
+    const empty = node('div', '', 'empty');
+    const clear = node('button', 'Clear filters');
+    clear.onclick = () => $('clear-filters').click();
+    empty.append(node('strong', 'No matching posts.'), node('p', 'Clear filters or search for a different term.'), clear);
+    cards.push(empty);
+  }
   if (matches.length > displayLimit) {
     const more = node('button', 'Show 100 more');
     more.onclick = () => {
@@ -130,7 +149,7 @@ function renderSummary() {
 }
 function syncInspectorSheet() {
   const modal = compact.matches && Boolean(active());
-  for (const element of document.querySelectorAll('.masthead, .skip, .intro, .filters, .queue, .site-foot')) element.inert = modal;
+  for (const element of document.querySelectorAll('.masthead, .skip, .intro, .filters, #filters-toggle, .queue, .site-foot')) element.inert = modal;
   if (modal) {
     $('inspector').setAttribute('role', 'dialog');
     $('inspector').setAttribute('aria-modal', 'true');
@@ -174,7 +193,10 @@ function renderInspector(keepNote = false) {
     const original = new URL(row.url);
     if (['http:', 'https:'].includes(original.protocol)) { url.href = original.href; url.hidden = false; }
   } catch { /* Optional source link. */ }
-  if (!keepNote) $('note').value = row.note;
+  if (!keepNote) {
+    $('note').value = row.note;
+    $('note-status').textContent = row.note ? 'Saved locally.' : 'Add a note to keep context with this decision.';
+  }
   const evidence = [priorityText(row), node('p', row.features
     ? 'Prediction: ' + row.prediction.label + ' · Learned features present · Margin ' + points(row.margin)
     : 'Prediction withheld · No recognised vocabulary.')];
@@ -217,21 +239,46 @@ $('close-inspector').onclick = async () => {
 function updateQueue() { displayLimit = 100; renderQueue(); }
 $('search').oninput = updateQueue;
 for (const id of ['sort', 'platform-filter', 'sentiment-filter', 'review-filter']) $(id).onchange = updateQueue;
+$('filters-toggle').onclick = () => {
+  const open = $('filters-panel').classList.toggle('filters-open');
+  $('filters-toggle').setAttribute('aria-expanded', String(open));
+  $('filters-toggle').textContent = open ? 'Hide filters' : 'Show filters';
+};
 $('clear-filters').onclick = () => {
   filter = 'All posts';
   $('filters').querySelector('input').checked = true;
   for (const id of ['search', 'platform-filter', 'sentiment-filter', 'review-filter']) $(id).value = '';
   updateQueue();
 };
-async function saveReview(id, patch, message) {
+function setBusy(button, busy, label) {
+  button.classList.toggle('busy', busy);
+  button.setAttribute('aria-busy', String(busy));
+  if (busy) {
+    button.dataset.originalLabel = button.textContent;
+    button.style.minWidth = button.getBoundingClientRect().width + 'px';
+    button.textContent = label;
+    button.disabled = true;
+  } else if (button.dataset.originalLabel) {
+    button.textContent = button.dataset.originalLabel;
+    delete button.dataset.originalLabel;
+    button.style.removeProperty('min-width');
+    button.disabled = false;
+  }
+}
+let noteWrite = 0;
+async function saveReview(id, patch, message, noteVersion) {
   try {
     const updated = await patchRow(id, patch);
     if (!updated) throw new Error('Missing post.');
     const existing = items.find(row => row.id === id);
     if (existing) Object.assign(existing, updated);
     if ('status' in patch) await refreshRows();
-    announce(message);
-  } catch { writeFailure(); }
+    if (noteVersion === noteWrite && selected === id) $('note-status').textContent = 'Saved locally.';
+    if (noteVersion === undefined || noteVersion === noteWrite) announce(message, noteVersion === undefined);
+  } catch {
+    if (noteVersion === noteWrite && selected === id) $('note-status').textContent = 'Could not save. Edit the note to retry.';
+    writeFailure();
+  }
 }
 for (const button of document.querySelectorAll('[data-review]')) {
   button.onclick = () => {
@@ -242,22 +289,29 @@ for (const button of document.querySelectorAll('[data-review]')) {
   };
 }
 $('note').oninput = () => {
-  if (active()) saveReview(selected, {note: $('note').value}, 'Reviewer note saved locally.');
+  if (!active()) return;
+  $('note-status').textContent = 'Saving note…';
+  saveReview(selected, {note: $('note').value}, 'Reviewer note saved locally.', ++noteWrite);
 };
 $('open-rule').onclick = () => open('rule-dialog');
 
 async function preview(body) {
   const version = ++importVersion;
-  pendingImport = stagedImport = undefined;
+  pendingImport = body;
+  validCount = 0;
+  stagedImport = undefined;
+  setBusy($('score-import'), false);
   $('preview').replaceChildren();
   $('error-details').hidden = true;
   $('class-preview').hidden = true;
+  $('class-preview').classList.remove('is-scoring');
   $('score-import').disabled = $('add-import').disabled = true;
   $('import-status').textContent = 'Checking CSV…';
   try {
     const result = await request('/api/preview' + strictQuery(), body);
     if (version !== importVersion) return;
-    pendingImport = body;
+    validCount = result.valid;
+    $('file').setAttribute('aria-invalid', String(!validCount && Boolean(result.errors.length)));
     const skipped = result.errors.filter(issue => issue.skipped).length;
     $('import-status').textContent = result.detected + ' rows · ' + result.valid + ' valid · ' + (result.errors.length - skipped) + ' invalid · ' + skipped + ' skipped.';
     if ($('strict').checked && result.errors.length) $('import-status').textContent += ' Strict mode blocked this batch.';
@@ -266,7 +320,10 @@ async function preview(body) {
     $('preview').append(...result.posts.map(row => node('li', row.platform + ' · ' + row.author + ' · ' + row.text)));
     $('score-import').disabled = !result.valid;
   } catch (error) {
-    if (version === importVersion) $('import-status').textContent = error.message;
+    if (version === importVersion) {
+      $('file').setAttribute('aria-invalid', 'true');
+      $('import-status').textContent = error.message;
+    }
   }
 }
 const strictQuery = () => $('strict').checked ? '?strict=1' : '';
@@ -285,11 +342,12 @@ $('example').onclick = $('empty-example').onclick = async () => {
   } catch (error) { $('import-status').textContent = error.message; }
 };
 $('score-import').onclick = async () => {
-  if (!pendingImport) return;
+  if (!pendingImport || !validCount) return;
   const version = importVersion;
-  $('score-import').disabled = true;
+  setBusy($('score-import'), true, 'Scoring posts…');
   $('class-preview').hidden = false;
-  $('class-preview').textContent = 'Scoring valid rows locally…';
+  $('class-preview').classList.add('is-scoring');
+  $('class-preview').textContent = 'Scoring ' + validCount.toLocaleString() + ' valid posts locally…';
   try {
     const result = await request('/api/import' + strictQuery(), pendingImport);
     if (version !== importVersion) return;
@@ -302,15 +360,20 @@ $('score-import').onclick = async () => {
     $('add-import').disabled = !storageAvailable || !stagedImport.posts.length;
   } catch (error) {
     if (version !== importVersion) return;
-    $('class-preview').textContent = error.message;
-    $('score-import').disabled = false;
+    $('class-preview').textContent = error.message + ' Retry scoring when ready.';
+  } finally {
+    if (version === importVersion) {
+      $('class-preview').classList.remove('is-scoring');
+      setBusy($('score-import'), false);
+    }
   }
 };
 $('add-import').onclick = async () => {
   if (!stagedImport || !storageAvailable) return;
   const batch = stagedImport;
   const version = importVersion;
-  $('add-import').disabled = $('file').disabled = true;
+  setBusy($('add-import'), true, 'Adding posts…');
+  $('file').disabled = true;
   try {
     const added = await addRows(batch.posts.map(row => ({
       ...row, id: crypto.randomUUID(), status: 'unreviewed', note: '', reviewed_at: null, modelId: batch.model_id,
@@ -326,11 +389,15 @@ $('add-import').onclick = async () => {
     $('queue').focus();
     $('rows').classList.remove('importing');
     if (added) requestAnimationFrame(() => $('rows').classList.add('importing'));
-    announce(`${added} posts imported · ${batch.posts.length - added} already in the inbox.`);
+    announce(`${added} posts imported · ${batch.posts.length - added} already in the inbox.`, true);
   } catch {
     $('class-preview').textContent = 'Browser storage could not commit this batch. The saved inbox was not overwritten.';
     if (version === importVersion) $('add-import').disabled = false;
-  } finally { $('file').disabled = false; }
+  } finally {
+    $('file').disabled = false;
+    setBusy($('add-import'), false);
+    $('add-import').disabled = !stagedImport;
+  }
 };
 function renderExport(rows) {
   const count = rows.filter(reviewed).length;
@@ -344,6 +411,7 @@ $('export-columns').textContent = columns.join(', ');
 $('export-scope').onchange = () => renderExport(items);
 $('export').onclick = () => navigate('/export');
 $('download').onclick = async () => {
+  setBusy($('download'), true, 'Exporting…');
   try {
     const snapshot = await readRows();
     const rows = $('export-scope').value === 'reviewed' ? snapshot.filter(reviewed) : snapshot;
@@ -356,6 +424,7 @@ $('download').onclick = async () => {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     $('export-status').textContent = 'Downloaded ' + rows.length + ' rows · ' + anchor.download;
   } catch { $('export-status').textContent = 'Could not read saved posts. Retry the download.'; }
+  finally { setBusy($('download'), false); renderExport(items); }
 };
 function table(headers, rows) {
   const result = node('table'), head = node('thead'), body = node('tbody'), header = node('tr');
@@ -438,7 +507,7 @@ $('compare-form').onsubmit = async event => {
   const text = $('compare-text').value;
   if (!text.trim()) { $('compare-status').textContent = 'Enter a post to analyse.'; return; }
   const version = ++analysisVersion;
-  $('compare-submit').disabled = true;
+  setBusy($('compare-submit'), true, 'Analysing…');
   $('compare-status').textContent = 'Analysing text…';
   try {
     const prediction = await request('/api/predict', text);
@@ -451,7 +520,7 @@ $('compare-form').onsubmit = async event => {
     current = undefined;
     $('compare-status').textContent = error.message.includes('training vocabulary') ? 'No recognised vocabulary.' : error.message;
   } finally {
-    $('compare-submit').disabled = false;
+    setBusy($('compare-submit'), false);
     renderCompare();
   }
 };

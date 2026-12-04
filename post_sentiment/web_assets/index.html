@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Social Media Inbox Sorter</title>
   <meta name="description" content="Import social posts, rank them by sentiment evidence, review what needs attention, and export a human-checked inbox.">
+  <script src="/preferences.js"></script>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" type="module"></script>
 </head>
@@ -13,7 +14,7 @@
   <header class="masthead"><div class="shell mast-inner">
     <a class="brand" href="/inbox" data-route>Social Media Inbox Sorter</a>
     <nav aria-label="Workspace"><a href="/inbox" data-route>Inbox</a><a id="inspect-nav" href="/inbox" data-route>Post inspector</a><a href="/compare" data-route>Compare</a><a href="/export" data-route>Export</a></nav>
-    <div class="header-actions"><button id="open-import" class="primary">Import posts</button><nav class="reference-nav" aria-label="Project reference"><a href="/limitations" data-route>Limitations</a><a href="/benchmark" data-route>Benchmark</a></nav></div>
+    <div class="header-actions"><label class="theme-control" for="theme">Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><button id="open-import" class="primary">Import posts</button><nav class="reference-nav" aria-label="Project reference"><a href="/limitations" data-route>Limitations</a><a href="/benchmark" data-route>Benchmark</a></nav></div>
   </div></header>
   <main class="shell" id="desk">
     <section class="intro">
@@ -27,10 +28,12 @@
       </dl>
     </section>
     <p id="announcement" class="notice" role="status" aria-live="polite"></p>
+    <div id="toast" class="toast" aria-hidden="true" hidden></div>
     <div class="desk">
-      <aside class="filters" aria-labelledby="filters-title">
-        <h2 id="filters-title">Filters</h2>
-        <label for="search">Search text or author</label><input id="search" type="search">
+      <button id="filters-toggle" aria-expanded="false" aria-controls="filters-panel">Show filters</button>
+      <aside id="filters-panel" class="filters" aria-labelledby="filters-title">
+        <h2 id="filters-title">Filters</h2><label for="density">Row density</label><select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+        <label for="search">Search text or author</label><div class="search-field"><span aria-hidden="true"></span><input id="search" type="search" placeholder="Search posts"></div>
         <label for="platform-filter">Platform</label><select id="platform-filter"><option value="">All platforms</option></select>
         <label for="sentiment-filter">Sentiment</label><select id="sentiment-filter"><option value="">All labels</option><option>negative</option><option>neutral</option><option>positive</option><option value="abstained">Abstained</option></select>
         <label for="review-filter">Review status</label><select id="review-filter"><option value="">All statuses</option><option>unreviewed</option><option>reviewed</option><option>needs_reply</option><option>no_action</option><option>escalate</option></select>
@@ -53,7 +56,7 @@
         <fieldset id="review-controls"><legend>Review disposition</legend>
           <button data-review="reviewed">Mark reviewed</button><button data-review="needs_reply">Needs reply</button><button data-review="no_action">No action</button><button data-review="escalate">Escalate</button>
         </fieldset>
-        <label for="note">Reviewer note · saves automatically</label><textarea id="note" maxlength="2000" rows="3"></textarea>
+        <label for="note">Reviewer note · saves automatically</label><textarea id="note" maxlength="2000" rows="3" aria-describedby="note-status"></textarea><p id="note-status" role="status" class="muted"></p>
         <div class="actions"><button id="pin">Pin for comparison</button><button id="inspect-benchmark">Research evidence</button></div>
       </section>
     </div>
@@ -63,10 +66,10 @@
   <dialog id="import-dialog" aria-labelledby="import-title">
     <div class="section-head"><h2 id="import-title">Import posts</h2><button data-close>Close</button></div>
     <p>Choose a UTF-8 CSV with post ID, platform, author, text and date columns. Up to 5,000 rows and 8 MB per file.</p>
-    <input id="file" aria-label="Post CSV file" type="file" accept=".csv,text/csv"> <button id="example">Preview example CSV</button>
+    <input id="file" aria-label="Post CSV file" aria-describedby="import-status" type="file" accept=".csv,text/csv"> <button id="example">Preview example CSV</button>
     <label><input type="checkbox" id="strict"> Strict mode · reject batches with invalid rows</label><details id="error-details" hidden><summary>Row validation details</summary><ul id="row-errors"></ul></details><p id="import-status" role="status"></p><ol id="preview"></ol>
-    <p id="class-preview" hidden></p>
-    <div class="actions"><button id="score-import" class="primary" disabled>Score valid rows</button><button id="add-import" disabled>Add to inbox</button></div>
+    <p id="class-preview" role="status" hidden></p>
+    <div class="actions"><button id="score-import" class="primary" disabled>Score valid rows</button><button id="add-import" class="primary" disabled>Add to inbox</button></div>
   </dialog>
   <dialog id="compare-dialog" aria-labelledby="compare-title">
     <div class="section-head"><h2 id="compare-title">Compare lab</h2><button data-close>Close</button></div>
@@ -96,6 +99,6 @@
 <p id="export-warning" class="warning"></p><p>When opening CSVs in a spreadsheet, import columns as text to preserve original content.</p><details><summary>CSV columns</summary><p id="export-columns"></p></details><button class="primary" id="download">Download CSV</button><p id="export-status" role="status"></p></dialog>
 <dialog id="limitations-dialog" aria-labelledby="limitations-title"><div class="section-head"><h2 id="limitations-title">Limitations</h2><button data-close>Close</button></div>
 <p>This desk reviews imported English posts locally. It has no live ingestion or reply publishing. The historical evaluation covers short posts from one platform; sentiment quality on other platforms remains unverified.</p><p>Class scores are uncalibrated. Priority rules order human review and have not been validated for urgency detection.</p><p><a href="/benchmark" data-route>Research evidence and dataset provenance</a></p>
-<button id="reset">Reset local review data</button><button id="retry" hidden>Retry loading local data</button></dialog>
+<button id="reset" class="danger">Reset local review data</button><button id="retry" hidden>Retry loading local data</button></dialog>
 </body>
 </html>
