@@ -38,6 +38,20 @@ def airline_rows(directory):
                 yield row["text"], row["airline_sentiment"]
 
 
+def instagram_rows(directory):
+    with (directory / "instagram-test.csv").open(encoding="utf-8-sig", newline="") as source:
+        for row in csv.DictReader(source):
+            if row["split"] == "test" and row["category"] == "human":
+                yield row["text"], row["sentiment_label_rater1"]
+
+
+def youtube_rows(directory):
+    response = json.loads((directory / "youtube-slice.json").read_text())
+    for entry in response["rows"]:
+        row = entry["row"]
+        yield row["CommentText"], row["Sentiment"].strip().lower()
+
+
 def evaluate(classifier, source, reference):
     counts = Counter()
     grouped = defaultdict(list)
@@ -82,7 +96,7 @@ def main():
     bundle = load_bundle(args.model)
     reference = {normalise(text) for name in ("train", "val")
                  for text in read_verified(args.tweeteval, f"{name}_text.txt")[0]}
-    paths = [args.inputs / name for name in ("go-test.tsv", "emotions.txt", "airline.zip")]
+    paths = [args.inputs / name for name in ("go-test.tsv", "emotions.txt", "airline.zip", "instagram-test.csv", "youtube-slice.json")]
 
     def sha(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -92,6 +106,8 @@ def main():
         "input_sha256": {path.name: sha(path) for path in paths},
         "reddit_goemotions_mapped": evaluate(bundle["classifier"], reddit_rows(args.inputs), reference),
         "airline_complaints": evaluate(bundle["classifier"], airline_rows(args.inputs), reference),
+        "instagram_human_category_pilot": evaluate(bundle["classifier"], instagram_rows(args.inputs), reference),
+        "youtube_publisher_label_stress": evaluate(bundle["classifier"], youtube_rows(args.inputs), reference),
     }
     args.output.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 

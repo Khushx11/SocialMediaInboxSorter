@@ -3,7 +3,9 @@
   "input_sha256": {
     "go-test.tsv": "0587b2dd8b27b97352adbfc3fb083d46005c8946657fdc2b1ca8b1cc7f1f8be4",
     "emotions.txt": "45c3ef86782d2a4d7fedcd6d8c111aa0d0e94720689bd164fac94fefb4495a89",
-    "airline.zip": "c0dbee48cac32110a607430dc5c1941a1728383adef20a893ded91adbbba2de2"
+    "airline.zip": "c0dbee48cac32110a607430dc5c1941a1728383adef20a893ded91adbbba2de2",
+    "instagram-test.csv": "3652c374b0a12757e074036bc5da34c44db66e62eedcc81d07a99ab9c50ee7d3",
+    "youtube-slice.json": "5b2ef068cb00955cb365ed23bb3a962f23a54cd629f417d1b1d0246b585fceeb"
   },
   "reddit_goemotions_mapped": {
     "counts": {
@@ -105,6 +107,108 @@
         }
       },
       "macro_recall": 0.6846690802737517
+    }
+  },
+  "instagram_human_category_pilot": {
+    "counts": {
+      "source_rows": 28,
+      "duplicate_rows_removed": 0,
+      "eligible": 28,
+      "abstained": 1,
+      "scored": 27
+    },
+    "scored_metrics": {
+      "macro_f1": 0.543859649122807,
+      "accuracy": 0.5555555555555556,
+      "confusion_matrix": [
+        [
+          6,
+          4,
+          4
+        ],
+        [
+          0,
+          6,
+          1
+        ],
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "class_metrics": {
+        "negative": {
+          "precision": 0.8571428571428571,
+          "recall": 0.42857142857142855,
+          "f1-score": 0.5714285714285714,
+          "support": 14.0
+        },
+        "neutral": {
+          "precision": 0.5,
+          "recall": 0.8571428571428571,
+          "f1-score": 0.631578947368421,
+          "support": 7.0
+        },
+        "positive": {
+          "precision": 0.375,
+          "recall": 0.5,
+          "f1-score": 0.42857142857142855,
+          "support": 6.0
+        }
+      },
+      "macro_recall": 0.5952380952380952
+    }
+  },
+  "youtube_publisher_label_stress": {
+    "counts": {
+      "source_rows": 100,
+      "duplicate_rows_removed": 0,
+      "eligible": 100,
+      "abstained": 3,
+      "scored": 97
+    },
+    "scored_metrics": {
+      "macro_f1": 0.5117900092622413,
+      "accuracy": 0.5154639175257731,
+      "confusion_matrix": [
+        [
+          20,
+          5,
+          2
+        ],
+        [
+          16,
+          12,
+          8
+        ],
+        [
+          10,
+          6,
+          18
+        ]
+      ],
+      "class_metrics": {
+        "negative": {
+          "precision": 0.43478260869565216,
+          "recall": 0.7407407407407407,
+          "f1-score": 0.547945205479452,
+          "support": 27.0
+        },
+        "neutral": {
+          "precision": 0.5217391304347826,
+          "recall": 0.3333333333333333,
+          "f1-score": 0.4067796610169492,
+          "support": 36.0
+        },
+        "positive": {
+          "precision": 0.6428571428571429,
+          "recall": 0.5294117647058824,
+          "f1-score": 0.5806451612903226,
+          "support": 34.0
+        }
+      },
+      "macro_recall": 0.5344952795933188
     }
   }
 }

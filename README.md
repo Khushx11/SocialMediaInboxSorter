@@ -17,6 +17,8 @@ python -m pip install .
 python -m post_sentiment.web
 ```
 
+Choose **System**, **Light** or **Dark** in the top bar and **Comfortable** or **Compact** in Filters. Preferences are saved locally. [Dark inbox preview](docs/screenshots/inbox-dark.png).
+
 Open [127.0.0.1:8001](http://127.0.0.1:8001/). A new browser profile starts with fictional examples from Instagram, LinkedIn, Facebook, TikTok and Reddit. The bundled smoke-test scorer lets you try the workflow offline. To use the evaluated model, start the same server with `--model /path/to/model.joblib` and a trusted checkpoint.
 
 ## Review workflow
@@ -32,7 +34,7 @@ Open [127.0.0.1:8001](http://127.0.0.1:8001/). A new browser profile starts with
 
 ## What is verified
 
-The Python checks cover parsing, row validation, scoring completeness and priority reasons. Browser checks exercise import, the inspector, cross-tab review, note persistence, comparison, deterministic CSV export, research provenance and the narrow layout. The 5,000-row synthetic fixture exercises scoring and reload recovery.
+The Python checks cover parsing, row validation, scoring completeness and priority reasons. Browser checks exercise import, the inspector, cross-tab review, note persistence, comparison, deterministic CSV export, research provenance and the narrow layout. Design checks cover both themes, principal text contrast pairs, reduced motion, keyboard review and export, and widths from 390 to 1,280 px. The 5,000-row synthetic fixture exercises scoring and reload recovery.
 
 ```bash
 python -m unittest discover -s tests -v
@@ -55,6 +57,6 @@ The `social-media-inbox-sorter-review.csv` export contains `post_id, platform, a
 
 ## Research appendix
 
-The optional **Benchmark** view distinguishes the loaded checkpoint from the committed evaluation. The current evaluated checkpoint reports **62.27%** TweetEval macro recall. The committed report records **62.23%**. The **0.04 percentage-point** difference has an unverified cause. The classifier was reused without retraining for the product rebuild. External evaluation results are separated by dataset.
+The optional **Benchmark** view distinguishes the loaded checkpoint from the committed evaluation. The current evaluated checkpoint reports **62.27%** TweetEval macro recall. The committed report records **62.23%**. The **0.04 percentage-point** difference has an unverified cause. The classifier was reused without retraining for the product rebuild. External evaluation results are separated by dataset. The Instagram pilot and YouTube publisher-label stress slice are small, limited checks. Independent cross-platform validation remains open.
 
 [Benchmark screenshot](docs/screenshots/benchmark.png) · [Model card](research/model_card.md) · [Benchmark, dataset provenance and reproduction](research/benchmark/README.md)
