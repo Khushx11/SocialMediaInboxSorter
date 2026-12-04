@@ -26,6 +26,11 @@ FILES = {
     "/sample.csv": ("sample.csv", "text/csv"),
 }
 
+for platform in ("instagram", "tiktok", "x", "facebook", "linkedin", "youtube", "reddit", "snapchat"):
+    asset = f"platform-{platform}.svg"
+    FILES[f"/{asset}"] = (asset, "image/svg+xml")
+
+
 def serve(port, endpoint, process, limit, state=None, import_csv=None):
     class Handler(BaseHTTPRequestHandler):
         def send(self, status, kind, content):
@@ -64,7 +69,7 @@ def serve(port, endpoint, process, limit, state=None, import_csv=None):
 
         def do_POST(self):
             path = urlsplit(self.path)
-            importing = import_csv is not None and path.path in {"/api/preview", "/api/import"}
+            importing = import_csv is not None and path.path in {"/api/preview", "/api/prepare", "/api/import"}
             if self.path != endpoint and not importing:
                 self.send_error(404)
                 return
@@ -79,7 +84,7 @@ def serve(port, endpoint, process, limit, state=None, import_csv=None):
                     return
                 body = self.rfile.read(length).decode("utf-8-sig")
                 if importing:
-                    self.send_json(200, import_csv(body, preview=path.path == "/api/preview", strict=path.query == "strict=1"))
+                    self.send_json(200, import_csv(body, stage=path.path.rsplit("/", 1)[1], strict=path.query == "strict=1"))
                 else:
                     self.send_json(200, process(body))
             except UnicodeDecodeError:
@@ -136,11 +141,11 @@ def main():
         prediction = predict(classifier, body)
         return {**prediction, "leading_margin": priority(prediction)["margin"], "model_id": state["model_id"]}
 
-    def import_csv(body, *, preview, strict=False):
+    def import_csv(body, *, stage, strict=False):
         posts, errors, total = read_posts(body, strict=strict)
         response = {"detected": total, "valid": len(posts), "errors": errors}
-        if preview:
-            return {**response, "posts": posts[:5]}
+        if stage != "import":
+            return {**response, "posts": posts[:5] if stage == "preview" else posts}
         return {
             **response, "posts": score_mentions(classifier, posts),
             "model_id": state["model_id"], "benchmark_source": (state.get("evaluation") or {}).get("source", ""),

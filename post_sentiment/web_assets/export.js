@@ -21,3 +21,9 @@ export function reviewCSV(rows) {
     row.margin, tier[row.tier], row.reason, disposition(row), row.note, row.reviewed_at, row.modelId,
   ].map(escape).join(','))].join('\r\n') + '\r\n';
 }
+
+const inputs = ['post_id', 'platform', 'author', 'text', 'created_at', 'url', 'language', 'source_label'];
+export function scoringCSV(rows) {
+  const raw = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+  return [inputs.join(','), ...rows.map(row => inputs.map(key => raw(row[key])).join(','))].join('\r\n');
+}

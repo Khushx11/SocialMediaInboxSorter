@@ -17,10 +17,17 @@
   <a class="skip" href="#queue">Skip to queue</a>
   <header class="masthead"><div class="shell mast-inner">
     <a class="brand" href="/inbox" data-route>Social Media Inbox Sorter</a>
-    <nav aria-label="Workspace"><a href="/inbox" data-route>Inbox</a><a id="inspect-nav" href="/inbox" data-route>Post inspector</a><a href="/compare" data-route>Compare</a><a href="/export" data-route>Export</a></nav>
+
     <div class="header-actions"><label class="theme-control" for="theme">Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><button id="open-import" class="primary">Import posts</button><nav class="reference-nav" aria-label="Project reference"><a href="/limitations" data-route>Limitations</a><a href="/benchmark" data-route>Benchmark</a></nav></div>
   </div></header>
   <main class="shell" id="desk">
+    <nav class="workspace-nav" aria-label="Workspace">
+      <button id="rail-toggle" class="rail-toggle" aria-label="Collapse navigation" aria-expanded="true">‹</button>
+      <a href="/inbox" data-route aria-label="Inbox"><span aria-hidden="true">▤</span><span>Inbox</span></a>
+      <a href="/compare" data-route aria-label="Compare"><span aria-hidden="true">◫</span><span>Compare</span></a>
+      <a href="/export" data-route aria-label="Export"><span aria-hidden="true">↓</span><span>Export</span></a>
+      <a href="/benchmark" data-route class="mobile-reference" aria-label="Benchmark"><span aria-hidden="true">▥</span><span>Benchmark</span></a>
+    </nav>
     <section class="intro">
 
       <h1>Inbox</h1><p>See what needs a reply first.</p>
@@ -35,7 +42,7 @@
     <div id="toast" class="toast" aria-hidden="true" hidden></div>
     <div class="desk">
       <button id="filters-toggle" aria-expanded="false" aria-controls="filters-panel">Show filters</button>
-      <aside id="filters-panel" class="filters" aria-labelledby="filters-title">
+      <div id="filters-home"></div><aside id="filters-panel" class="filters" aria-labelledby="filters-title">
         <h2 id="filters-title">Filters</h2><label for="density">Row density</label><select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
         <label for="search">Search text or author</label><div class="search-field"><span aria-hidden="true"></span><input id="search" type="search" placeholder="Search posts"></div>
         <label for="platform-filter">Platform</label><select id="platform-filter"><option value="">All platforms</option></select>
@@ -58,26 +65,28 @@
         <p id="identity" class="muted"></p><a id="post-url" hidden rel="noopener noreferrer" target="_blank">Open original post</a><blockquote id="original"></blockquote>
         <div id="evidence"></div>
         <fieldset id="review-controls"><legend>Review disposition</legend>
-          <button data-review="reviewed">Mark reviewed</button><button data-review="needs_reply">Needs reply</button><button data-review="no_action">No action</button><button data-review="escalate">Escalate</button>
+          <button data-review="unreviewed">Mark unreviewed</button><button data-review="reviewed">Mark reviewed</button><button data-review="needs_reply">Needs reply</button><button data-review="no_action">No action</button><button data-review="escalate">Escalate</button>
         </fieldset>
-        <label for="note">Reviewer note · saves automatically</label><textarea id="note" maxlength="2000" rows="3" aria-describedby="note-status"></textarea><p id="note-status" role="status" class="muted"></p>
+        <label for="note">Reviewer note · saves automatically</label><textarea id="note" maxlength="2000" rows="3" aria-describedby="note-status"></textarea><p id="note-status" role="status" class="muted"></p><button id="save-note" aria-describedby="note-status" disabled>Save note</button><button id="retry-review" hidden>Retry review save</button>
         <div class="actions"><button id="pin">Pin for comparison</button><button id="inspect-benchmark">Research evidence</button></div>
       </section>
     </div>
   </main>
   <footer class="shell site-foot">Project by Khush Bhavin Maru · Local workspace</footer>
 
+  <button id="floating-import" class="primary">Import posts</button>
+  <dialog id="filters-dialog" aria-labelledby="filters-title"><button data-close>Done</button><div id="filters-drawer"></div></dialog>
   <dialog id="import-dialog" aria-labelledby="import-title">
     <div class="section-head"><h2 id="import-title">Import posts</h2><button data-close>Close</button></div>
     <p>Choose a UTF-8 CSV with post ID, platform, author, text and date columns. Up to 5,000 rows and 8 MB per file.</p>
-    <input id="file" aria-label="Post CSV file" aria-describedby="import-status" type="file" accept=".csv,text/csv"> <button id="example">Preview example CSV</button>
+    <input id="file" class="file-input" tabindex="-1" aria-label="Post CSV file" aria-describedby="import-status" type="file" accept=".csv,text/csv"> <button id="pick-file">Choose CSV file</button> <button id="example">Preview example CSV</button>
     <label><input type="checkbox" id="strict"> Strict mode · reject batches with invalid rows</label><details id="error-details" hidden><summary>Row validation details</summary><ul id="row-errors"></ul></details><p id="import-status" role="status"></p><ol id="preview"></ol>
-    <p id="class-preview" role="status" hidden></p>
+    <p id="import-next" class="muted">Choose a file or preview the example.</p><p id="class-preview" role="status" hidden></p>
     <div class="actions"><button id="score-import" class="primary" disabled>Score valid rows</button><button id="add-import" class="primary" disabled>Add to inbox</button></div>
   </dialog>
   <dialog id="compare-dialog" aria-labelledby="compare-title">
     <div class="section-head"><h2 id="compare-title">Compare lab</h2><button data-close>Close</button></div>
-    <p>Class scores are uncalibrated. Score differences apply only within the same checkpoint.</p>
+    <p>Class scores are uncalibrated. Score differences apply only within the same checkpoint.</p><p id="compare-guidance" class="muted"></p>
     <div class="compare-grid"><div><h3>First post</h3><label for="first-post">Choose first post</label><select id="first-post"></select><blockquote id="pinned-text"></blockquote><p id="pinned-label"></p><button id="unpin" disabled>Remove pin</button></div>
       <div><h3>Current text</h3><form id="compare-form"><label for="compare-text">Second post or draft</label>
         <label for="second-post">Choose second post</label><select id="second-post"></select><textarea id="compare-text" required maxlength="1000" rows="4"></textarea>
@@ -88,7 +97,7 @@
   <dialog id="benchmark-dialog" aria-labelledby="benchmark-title">
     <div class="section-head"><h2 id="benchmark-title">Benchmark</h2><button data-close>Close</button></div>
     <p>Research appendix · Macro recall is the average recall across the three classes.</p><div id="benchmark-content" aria-live="polite"></div>
-    <p><a href="/model-card.md">Model card</a> · <a href="/limitations" data-route>Limitations</a></p><p>TweetEval is historical. Sarcasm has no separate label. Performance on current platforms, other languages and author- or time-held-out samples remains unverified.</p>
+    <p><a href="/model-card.md">Model card</a> · <a href="https://github.com/Khushx11/TwitterSentimentAnalysis/tree/main/research/benchmark">Research appendix</a> · <a href="/limitations" data-route>Limitations</a></p><p>TweetEval is historical. Sarcasm has no separate label. Performance on current platforms, other languages and author- or time-held-out samples remains unverified.</p>
   </dialog>
   <dialog id="rule-dialog" aria-labelledby="rule-title">
     <div class="section-head"><h2 id="rule-title">Priority rule</h2><button data-close>Close</button></div>
@@ -99,7 +108,7 @@
     <p>These thresholds use uncalibrated scores. A person decides whether the post needs a reply.</p>
   </dialog>
 <dialog id="export-dialog" aria-labelledby="export-title"><div class="section-head"><h2 id="export-title">Export reviews</h2><button data-close>Close</button></div>
-<p id="export-summary"></p><label for="export-scope">Scope</label><select id="export-scope"><option value="all">All posts</option><option value="reviewed">Reviewed posts only</option></select>
+<p id="export-summary"></p><p id="export-guidance" class="muted"></p><label for="export-scope">Scope</label><select id="export-scope"><option value="all">All posts</option><option value="reviewed">Reviewed posts only</option></select>
 <p id="export-warning" class="warning"></p><p>CSV includes a UTF-8 signature for spreadsheet compatibility. Formula-like text receives a leading apostrophe.</p><details><summary>CSV columns</summary><p id="export-columns"></p></details><button class="primary" id="download">Download CSV</button><p id="export-status" role="status"></p></dialog>
 <dialog id="limitations-dialog" aria-labelledby="limitations-title"><div class="section-head"><h2 id="limitations-title">Limitations</h2><button data-close>Close</button></div>
 <p>This desk reviews imported English posts locally. It has no live ingestion or reply publishing. The historical evaluation covers short posts from one platform; sentiment quality on other platforms remains unverified.</p><p>Class scores are uncalibrated. Priority rules order human review and have not been validated for urgency detection.</p><p><a href="/benchmark" data-route>Research evidence and dataset provenance</a></p>

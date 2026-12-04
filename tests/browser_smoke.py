@@ -73,14 +73,14 @@ def check_design_system(context, address):
             rgb = list(map(int, re.findall(r"\d+", color)))[:3]
             platform_hex = "#" + "".join(f"{value:02x}" for value in rgb)
             contrast({**tokens, "link": platform_hex})
-        for width in (1280, 1024, 768, 390):
+        for width in (1440, 1280, 1024, 768, 390, 360):
             page.set_viewport_size({"width": width, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         page.set_viewport_size({"width": 1440, "height": 950})
         if theme == "dark":
             capture(page, "inbox-dark")
     page.locator("#density").select_option("compact")
-    expect(page.locator(".mention").first).to_have_css("padding-top", "10px")
+    expect(page.locator(".post-card").first).to_have_css("padding-top", "10px")
     page.reload()
     expect(page.locator("#theme")).to_have_value("light")
     expect(page.locator("#density")).to_have_value("compact")
@@ -135,7 +135,12 @@ def verify(browser, address, model):
         page.locator("#close-inspector").click()
         page.locator("#clear-filters").click()
 
-        page.locator("#open-import").click()
+        with page.expect_file_chooser() as choose:
+            page.locator("#open-import").click()
+        choose.value.set_files({"name": "bad.txt", "mimeType": "text/plain", "buffer": b"text"})
+        expect(page.locator("#import-status")).to_contain_text("Choose a .csv file")
+        with page.expect_file_chooser():
+            page.locator("#pick-file").click()
         page.locator("#file").set_input_files({"name": "bad.csv", "mimeType": "text/csv", "buffer": b"text\nx"})
         expect(page.locator("#import-status")).to_contain_text("Missing required columns")
         body = HEADER + b'new-01,YouTube,=1+1,"  It crashed, again.  ",2026-12-05\ninvalid,Other,Alex,Okay,2026-02-30'
@@ -147,13 +152,24 @@ def verify(browser, address, model):
         expect(page.locator("#import-status")).to_contain_text("Strict mode blocked")
         expect(page.locator("#score-import")).to_be_disabled()
         page.locator("#strict").uncheck()
+        page.route("**/api/import", lambda route: route.fulfill(status=503, json={"error": "Offline test fixture"}), times=1)
+        page.locator("#score-import").click()
+        expect(page.locator("#class-preview")).to_contain_text("new-01")
+        expect(page.locator("#class-preview")).to_contain_text("Retry scoring")
         page.locator("#score-import").click()
         expect(page.locator("#class-preview")).to_contain_text("Checkpoint")
         page.locator("#add-import").click()
         expect(page.locator("#total")).to_have_text("9")
 
-        first = page.get_by_role("button", name=re.compile(r"^LinkedIn\s+Release desk"))
-        first.click()
+        card = page.locator(".post-card").filter(has_text="Release desk")
+        expect(card.locator("img")).to_have_attribute("src", "/platform-linkedin.svg")
+        context.grant_permissions(["clipboard-read", "clipboard-write"])
+        card.locator("summary").click()
+        card.get_by_role("button", name="Copy post ID").click()
+        expect(page.locator("#announcement")).to_contain_text("Post ID copied")
+        assert page.evaluate("navigator.clipboard.readText()") == "demo-002"
+        card.get_by_role("button", name="Add note").click()
+        expect(page.locator("#note")).to_be_focused()
         expect(page).to_have_url(re.compile(re.escape(address + "post/demo-002") + r"(?:\?.*)?$"))
         capture(page, "inspector")
         other = context.new_page()
@@ -217,15 +233,23 @@ def verify(browser, address, model):
         page.goto(address + "limitations")
         expect(page.locator("#limitations-dialog")).to_be_visible()
         page.goto(address + "post/demo-002")
-        page.set_viewport_size({"width": 390, "height": 844})
+        page.set_viewport_size({"width": 360, "height": 844})
         expect(page.locator("#inspector")).to_be_visible()
+        expect(page.locator("#inspector")).to_have_attribute("aria-modal", "true")
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         page.locator("#close-inspector").click()
         expect(page.locator("#inspector")).to_be_hidden()
+        page.locator("#filters-toggle").click()
+        expect(page.locator("#filters-dialog")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator("#filters-dialog")).to_be_hidden()
         page.reload()
         expect(page.locator("#total")).to_have_text("9")
         page.keyboard.press("Tab")
         expect(page.get_by_role("link", name="Skip to queue")).to_be_focused()
+        page.goto(address + "post/absent")
+        expect(page.locator("#announcement")).to_contain_text("Post unavailable")
+        expect(page).to_have_url(address + "inbox")
         assert not errors, errors
         check_design_system(context, address)
 
@@ -240,10 +264,15 @@ def verify(browser, address, model):
         page.locator("#score-import").click()
         page.locator("#add-import").click(timeout=30000)
         expect(page.locator("#total")).to_have_text("5,008")
-        expect(page.locator(".mention")).to_have_count(100)
+        assert 1 <= page.locator(".mention").count() <= 9
         page.get_by_role("button", name="Next 100").click()
         expect(page.get_by_text("Page 2 of 51", exact=True)).to_be_visible()
-        expect(page.locator(".mention")).to_have_count(100)
+        viewport = page.get_by_role("region", name=re.compile("Posts window"))
+        viewport.focus()
+        for _ in range(12):
+            page.keyboard.press("ArrowDown")
+        assert viewport.evaluate("el => el.scrollTop") > 2000
+        assert 1 <= page.locator(".mention").count() <= 9
         page.reload()
         expect(page.locator("#total")).to_have_text("5,008")
         page.close()
