@@ -39,7 +39,7 @@ PYTHONPATH=. python research/benchmark/evaluate_transfer.py \
   /path/to/external-inputs /tmp/transfer.json
 ```
 
-Only aggregate metrics are committed. Sentiment140 augmentation and the additional SemEval test were outside this frozen-checkpoint run. A permission-cleared human-adjudicated YouTube set and a 700–750-post cross-platform audit slice remain pending. The pilot results above apply only to the named cohorts. No results are claimed for independent gold, LinkedIn, Snapchat or Yelp.
+Only aggregate metrics are committed. Sentiment140 augmentation was outside this frozen-checkpoint run. SemEval-2017 English Subtask A underlies the in-domain benchmark and is not counted as an independent test. A permission-cleared human-adjudicated YouTube set and a 700–750-post cross-platform audit slice remain pending. The pilot results above apply only to the named cohorts. No results are claimed for independent gold, LinkedIn, Snapchat or Yelp.
 
 [SenTube](https://aclanthology.org/L14-1188/) is a candidate for a separately reported YouTube test. Its annotations distinguish video sentiment from product sentiment. A future evaluation must declare the target and treatment of mixed labels before scoring.
 

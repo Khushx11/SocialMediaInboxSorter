@@ -5,7 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "shortpost-sentiment"
 version = "0.1.0"
-description = "Reproducible sentiment baselines for labelled short posts"
+description = "Local social media inbox for review, comparison and CSV export"
+readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.10"
 dependencies = ["scikit-learn==1.7.2", "joblib==1.5.2"]
 
