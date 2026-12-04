@@ -1,85 +1,60 @@
 # Social Media Inbox Sorter
 
-**See what needs a reply first.**
+**See what needs a reply first.** Import social posts, rank them by sentiment evidence, review what needs attention, and export a human-checked inbox.
 
-**Social Media Inbox Sorter** turns a CSV of social posts into a reviewed queue. It ranks posts using sentiment evidence, keeps the original text and scores together, and exports your review decisions and notes.
+![Mixed-platform inbox with filters, priority reasons and review status](docs/screenshots/inbox.png)
 
-This is a local review tool. It does not ingest live social data or post replies. Priority rules help order human review; their ability to identify urgent posts remains unverified.
+Project by Khush Bhavin Maru · Adelaide University (Australia) MAAIM.
 
-Project by Khush Bhavin Maru · Adelaide University (Australia) MAAIM. The desk grew out of the Twitter Sentiment Analysis benchmark.
+## What the desk does
 
-![Social Media Inbox Sorter showing the ranked mention inbox and selected mention evidence](docs/demo/inbox-sorter.png)
+Sort a CSV of English posts into a review queue. Filter by platform, sentiment and review status. Keep the original text beside its class scores, review reason and saved notes. Export every row or just the reviewed posts. The workspace runs locally and keeps saved data in the current browser profile.
 
-## Run the desk
+## Quick start
 
 ```bash
 python -m pip install .
 python -m post_sentiment.web
 ```
 
-Open [127.0.0.1:8001](http://127.0.0.1:8001/) and choose **Preview example CSV**. The default **Synthetic demo** uses a small fictional training set to exercise the workflow. Its scores are separate from the published benchmark.
+Open [127.0.0.1:8001](http://127.0.0.1:8001/). A new browser profile starts with fictional examples from Instagram, LinkedIn, Facebook, TikTok and Reddit. The bundled smoke-test scorer lets you try the workflow offline. To use the evaluated model, start the same server with `--model /path/to/model.joblib` and a trusted checkpoint.
 
-## Review a batch
+## Review workflow
 
-1. Choose **Import CSV** and select a UTF-8 file. Check the first five valid rows and counts of skipped blank, duplicate and over-length posts.
-2. Choose **Score valid rows**, check predicted class counts and abstentions, then select **Add to inbox**.
-3. Filter or search the queue. Select a mention to inspect its text, class scores, leading margin and priority reason. Mark it **Reviewed**, **Needs reply** or **No action**, and add a note if needed.
-4. Pin a mention. Select another mention or type a draft in **Compare**, and inspect the score differences with both texts visible.
-5. Export `social-media-inbox-sorter-review.csv`. The CSV includes text, metadata, scores, reasons, review statuses, notes, model identifiers, benchmark sources where available and timestamps. Values that spreadsheets might interpret as formulas are escaped.
+1. Open **Import posts**. Browse a file or preview the synthetic example CSV. Check validation counts and row-specific explanations. In strict mode, a row error blocks the entire batch.
+2. Choose **Score valid rows**, inspect the class and review-order distributions, then add the batch.
+3. Search by text or author and combine platform, sentiment, priority and review filters. Sort by priority then newest, or by newest across all priorities.
+4. Open the post inspector. The original text remains visible while you record a disposition and note. Notes autosave and review decisions are committed locally.
+5. Open **Compare** to select two posts or edit a draft. Same-checkpoint comparisons show label, margin and score differences.
+6. Open **Export** to download the full inbox or reviewed posts only.
 
-A CSV needs a `text` column. Optional columns are `author`, `handle`, `timestamp`, `platform` and `url`. Each file may contain up to 5,000 data rows and 8 MB. Texts over 1,000 characters are skipped. Exact duplicate text is compared after trimming outer whitespace. The first accepted copy retains its metadata. Use ISO 8601 timestamps for **Newest** sorting. [Example CSV](post_sentiment/web_assets/mentions.csv)
+[Post inspector](docs/screenshots/inspector.png) · [Compare](docs/screenshots/compare.png) · [Export](docs/screenshots/export.png) · [75-second walkthrough script](docs/demo-script.md)
 
-IndexedDB stores the inbox, notes and pin in the browser profile. Independent row edits from multiple tabs are saved separately. Existing browser sessions from the earlier interface migrate on first load. Use the same browser origin to reopen the session. Existing rows retain the identifier of the checkpoint that scored them.
+## What is verified
 
-## Priority and review
-
-The leading margin is the difference between the two highest class scores. Priority uses uncalibrated model outputs and a vocabulary check.
-
-| Tier | Rule |
-| --- | --- |
-| Review first | Negative leads and either its score is at least 60% or its margin is at most 15 points. Mentions with no recognised vocabulary also enter this tier for human review. |
-| Monitor | After the first check, negative leads, negative reaches 25%, or the margin is at most 15 points. |
-| Low priority | Positive or neutral leads and the mention passes the preceding checks. |
-
-The default sort uses tier, then negative score, then smaller leading margin. Priority helps order review. Its ability to predict urgency or the need for a reply has not been measured.
-
-## Benchmark and checkpoint provenance
-
-The published experiment used the same word and character TF-IDF features for both linear models. Features were fitted on 45,615 training posts. Regularisation was selected on 2,000 validation posts. The locked models were compared on 12,284 historical TweetEval test posts.
-
-| Model | Macro recall | Macro-F1 | Accuracy |
-| --- | ---: | ---: | ---: |
-| Logistic regression | 62.23% | 60.85% | 60.96% |
-| Linear SVM | 60.94% | 59.95% | 60.31% |
-| Majority baseline | 33.33% | 21.72% | 48.33% |
-
-Macro recall gives each class equal weight. The test split contained 5,937 neutral posts, of which logistic regression classified 1,799 as negative. The [published results](docs/tweeteval-results.json) include per-class recall, confusion matrices and input hashes. The overlap audit found zero exact normalised training-text matches in validation or test. Paraphrase, topic, author and temporal overlap remain possible.
-
-The Benchmark drawer separates the **loaded checkpoint** from the **committed report**. One locally evaluated checkpoint shows **62.27%** macro recall while the committed report shows **62.23%**. The cause of the difference remains unverified. A checkpoint without an attached evaluation shows that state explicitly. The [earlier walkthrough](docs/demo/walkthrough.mp4) shows the previous single-tweet interface.
-
-### Train and use the TweetEval checkpoint
-
-```bash
-git -c core.autocrlf=false clone https://github.com/cardiffnlp/tweeteval.git data/tweeteval
-git -C data/tweeteval checkout 4fbd22cd78421f05b1ecdb4fc5725bc7a7bd8f66
-python -m post_sentiment.benchmark data/tweeteval/datasets/sentiment --output runs/tweeteval
-python -m post_sentiment.web --model runs/tweeteval/model.joblib
-```
-
-The runner verifies all six split files against pinned hashes. Check the [TweetEval source and terms](https://github.com/cardiffnlp/tweeteval) before downloading or reusing posts. Load only trusted, locally created joblib checkpoints.
-
-For a separate labelled CSV experiment, use `post-sentiment train examples/labelled_posts.csv --output runs/demo`. The training CSV uses `text,label` and requires at least five distinct examples per class.
-
-## Boundaries and checks
-
-The loopback server processes imported posts locally. The workflow covers CSV intake and review, with no live ingestion or reply publishing. The classifier outputs three English sentiment labels. Sarcasm has no separate class. Performance on current platforms, other languages and author- or time-held-out samples remains unverified.
+The Python checks cover parsing, row validation, scoring completeness and priority reasons. Browser checks exercise import, the inspector, cross-tab review, note persistence, comparison, deterministic CSV export, research provenance and the narrow layout. The 5,000-row synthetic fixture exercises scoring and reload recovery.
 
 ```bash
 python -m unittest discover -s tests -v
+python -m pip install playwright
+python -m playwright install chromium
 python tests/browser_smoke.py
-python tests/browser_smoke.py runs/tweeteval/model.joblib
+python tests/browser_smoke.py /path/to/model.joblib
+python data/fixtures/generate.py > /tmp/5000.csv
 ```
 
-The browser checks use Playwright and Chromium. They cover CSV preview, ranking, search, review persistence, comparison, benchmark provenance, export and the mobile inspector.
+## What remains unverified
 
-The historical Twitter bird mark is adapted from Twitter’s open-source website. Twitter branding belongs to its owner.
+Class scores are uncalibrated. Priority rules order review and have not been verified against urgency or reply-need labels. The demo platforms identify fictional source contexts. Real-world sentiment quality across those platforms remains unverified. The desk has no live feed or reply publishing. [Product limitations](docs/limitations.md)
+
+## Input and export
+
+Input columns are `post_id, platform, author, text, created_at`. Optional columns are `url, language, source_label`. Use unique post IDs and UTF-8 text. `created_at` accepts an ISO 8601 date or timestamp with timezone. Platform values are Instagram, X, TikTok, Facebook, LinkedIn, YouTube, Reddit and Other. Maximum per batch is 5,000 data rows and 8 MB. Posts may contain up to 1,000 characters. An existing post ID retains its saved text and reviews. [Synthetic example CSV](data/demo/posts.csv)
+
+The `social-media-inbox-sorter-review.csv` export contains `post_id, platform, author, text, created_at, sentiment_label, score_negative, score_neutral, score_positive, leading_margin, priority, priority_reasons, review_status, notes, reviewed_at, checkpoint_id`. It preserves original text and orders records by post ID. Import columns as text in spreadsheet software. Existing records from earlier versions retain their stored identifiers and use their earlier timestamp when available.
+
+## Research appendix
+
+The optional **Benchmark** view distinguishes the loaded checkpoint from the committed evaluation. The current evaluated checkpoint reports **62.27%** TweetEval macro recall. The committed report records **62.23%**. The **0.04 percentage-point** difference has an unverified cause. The classifier was reused without retraining for the product rebuild. External evaluation results are separated by dataset.
+
+[Benchmark screenshot](docs/screenshots/benchmark.png) · [Model card](research/model_card.md) · [Benchmark, dataset provenance and reproduction](research/benchmark/README.md)

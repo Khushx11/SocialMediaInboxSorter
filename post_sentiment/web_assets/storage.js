@@ -40,10 +40,10 @@ export const setView = (key, value) => transact('view', 'readwrite', store => {
 export async function addRows(mentions) {
   const result = await transact('mentions', 'readwrite', (store, done) => {
     store.getAll().onsuccess = event => {
-      const seen = new Set(event.target.result.map(row => row.text.trim()));
+      const seen = new Set(event.target.result.map(row => (row.post_id || row.id)));
       let added = 0;
       for (const row of mentions) {
-        const key = row.text.trim();
+        const key = (row.post_id || row.id);
         if (seen.has(key)) continue;
         store.add(row);
         seen.add(key);
@@ -69,3 +69,11 @@ export async function patchRow(id, patch) {
   return result;
 }
 export const onRowsChanged = listener => { updates.onmessage = listener; };
+
+export async function resetRows() {
+  await setView('demo-loaded', true);
+  await setView('selected', undefined);
+  await setView('pinned', undefined);
+  await transact('mentions', 'readwrite', store => store.clear());
+  updates.postMessage('mentions');
+}

@@ -1,0 +1,186 @@
+{
+  "dataset": "TweetEval sentiment",
+  "source": "https://github.com/cardiffnlp/tweeteval/tree/4fbd22cd78421f05b1ecdb4fc5725bc7a7bd8f66/datasets/sentiment",
+  "split_sizes": {
+    "train": 45615,
+    "val": 2000,
+    "test": 12284
+  },
+  "class_order": [
+    "negative",
+    "neutral",
+    "positive"
+  ],
+  "overlap_with_train": {
+    "val": 0,
+    "test": 0
+  },
+  "input_sha256": {
+    "train_text.txt": "368f01052ea6fd8ffc408a2a2e6ac9669e31542581a0396ef16591ea26eb98a6",
+    "train_labels.txt": "122bfb1732fb6995b0e5c5f726c0ba457c469c3b6e60513007ce5037f23e65d4",
+    "val_text.txt": "e5b021e6fc45064c260b09814b803d8f56cada519c4d952d72f43d48a350a964",
+    "val_labels.txt": "b4566926c72e2e4e2916c864def94e76c4cdde52446af2c7ba4fc2006e057e51",
+    "test_text.txt": "09a93a55c63fd93f97485ef7302889d7edb4091cd49733aa37da094f0bfa0675",
+    "test_labels.txt": "6afb4afe9374d1f983bcf9a7c79b108d0f37fdf020a83f30488309bed215db9d"
+  },
+  "validation_trials": [
+    {
+      "C": 0.3,
+      "macro_recall": 0.6821154115457913
+    },
+    {
+      "C": 1.0,
+      "macro_recall": 0.6884368561583751
+    },
+    {
+      "C": 3.0,
+      "macro_recall": 0.6819062910835063
+    }
+  ],
+  "selected_C": 1.0,
+  "svm_validation_trials": [
+    {
+      "C": 0.3,
+      "macro_recall": 0.6796613489651464
+    },
+    {
+      "C": 1.0,
+      "macro_recall": 0.6631414764326157
+    },
+    {
+      "C": 3.0,
+      "macro_recall": 0.648449885791658
+    }
+  ],
+  "svm_selected_C": 0.3,
+  "logistic_regression": {
+    "macro_f1": 0.6084793837424908,
+    "accuracy": 0.6095734288505373,
+    "confusion_matrix": [
+      [
+        2759,
+        991,
+        222
+      ],
+      [
+        1799,
+        3241,
+        897
+      ],
+      [
+        265,
+        622,
+        1488
+      ]
+    ],
+    "class_metrics": {
+      "negative": {
+        "precision": 0.5720505909185154,
+        "recall": 0.6946122860020141,
+        "f1-score": 0.6274019329164298,
+        "support": 3972.0
+      },
+      "neutral": {
+        "precision": 0.6676967449526164,
+        "recall": 0.5458986019875358,
+        "f1-score": 0.6006857566490594,
+        "support": 5937.0
+      },
+      "positive": {
+        "precision": 0.570771001150748,
+        "recall": 0.6265263157894737,
+        "f1-score": 0.5973504616619831,
+        "support": 2375.0
+      }
+    },
+    "macro_recall": 0.6223457345930079
+  },
+  "test_vocabulary_coverage": {
+    "with_features": 12284,
+    "without_features": 0
+  },
+  "linear_svm": {
+    "macro_f1": 0.5995159879296161,
+    "accuracy": 0.6030608922175187,
+    "confusion_matrix": [
+      [
+        2386,
+        1290,
+        296
+      ],
+      [
+        1476,
+        3511,
+        950
+      ],
+      [
+        207,
+        657,
+        1511
+      ]
+    ],
+    "class_metrics": {
+      "negative": {
+        "precision": 0.5863848611452446,
+        "recall": 0.6007049345417925,
+        "f1-score": 0.5934585250590723,
+        "support": 3972.0
+      },
+      "neutral": {
+        "precision": 0.6432759252473433,
+        "recall": 0.5913761158834429,
+        "f1-score": 0.61623519087319,
+        "support": 5937.0
+      },
+      "positive": {
+        "precision": 0.5480594849474066,
+        "recall": 0.6362105263157894,
+        "f1-score": 0.5888542478565861,
+        "support": 2375.0
+      }
+    },
+    "macro_recall": 0.6094305255803416
+  },
+  "majority_baseline": {
+    "macro_f1": 0.217221886833873,
+    "accuracy": 0.4833116248778899,
+    "confusion_matrix": [
+      [
+        0,
+        3972,
+        0
+      ],
+      [
+        0,
+        5937,
+        0
+      ],
+      [
+        0,
+        2375,
+        0
+      ]
+    ],
+    "class_metrics": {
+      "negative": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 3972.0
+      },
+      "neutral": {
+        "precision": 0.4833116248778899,
+        "recall": 1.0,
+        "f1-score": 0.651665660501619,
+        "support": 5937.0
+      },
+      "positive": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 2375.0
+      }
+    },
+    "macro_recall": 0.3333333333333333
+  }
+}

@@ -1,94 +1,163 @@
-"""Exercise CSV triage on an isolated Inbox Sorter server."""
+"""Verify the local inbox with an optional trusted checkpoint."""
 import argparse
 import csv
 from io import StringIO
 import os
-import re
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 from playwright.sync_api import expect, sync_playwright
 
 
-def import_example(page):
-    page.locator("#example").click()
-    page.locator("#score-import").click()
-    page.locator("#add-import").click()
-    expect(page.locator("#total")).to_have_text("5")
+ROOT = Path(__file__).resolve().parents[1]
+HEADER = b"post_id,platform,author,text,created_at\n"
 
 
-def check_persistence_and_provenance(browser, address):
-    with browser.new_context(accept_downloads=True) as context:
-        first = context.new_page()
-        first.goto(address)
-        import_example(first)
-        second = context.new_page()
-        second.goto(address)
-        first.get_by_role("button", name=re.compile(r"^Release notes ·")).click()
-        second.get_by_role("button", name=re.compile(r"^Schedule desk ·")).click()
-        first.locator("#note").fill("Note from the first tab")
-        second.locator("#note").fill("Note from the second tab")
-        expect(first.locator("#announcement")).to_contain_text("saved locally")
-        expect(second.locator("#announcement")).to_contain_text("saved locally")
-        second.get_by_role("button", name=re.compile(r"^Release notes ·")).click()
-        second.get_by_role("button", name="Needs reply", exact=True).click()
-        expect(first.get_by_role("button", name="Needs reply", exact=True)).to_have_attribute("aria-pressed", "true")
-        first.reload()
-        first.get_by_role("button", name=re.compile(r"^Release notes ·")).click()
-        expect(first.locator("#note")).to_have_value("Note from the first tab")
-        first.get_by_role("button", name=re.compile(r"^Schedule desk ·")).click()
-        expect(first.locator("#note")).to_have_value("Note from the second tab")
-        first.locator("#pin").click()
+def capture(page, name):
+    directory = os.environ.get("INBOX_SCREENSHOTS")
+    if directory:
+        page.evaluate("document.activeElement.blur(); window.scrollTo(0, 0)")
+        page.screenshot(path=Path(directory) / f"{name}.png", animations="disabled")
+
+
+def download(page):
+    with page.expect_download() as result:
+        page.locator("#download").click()
+    assert result.value.suggested_filename == "social-media-inbox-sorter-review.csv"
+    return result.value.path().read_text()
+
+
+def verify(browser, address, model):
+    with browser.new_context(viewport={"width": 1440, "height": 950}, accept_downloads=True) as context:
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(address)
+        expect(page).to_have_url(address + "inbox")
+        expect(page.locator("#total")).to_have_text("5")
+        expect(page.get_by_role("heading", name="Inbox", exact=True)).to_be_visible()
+        assert "tweeteval" not in page.locator("body").inner_text().lower()
+        expect(page.locator(".mention").first).to_contain_text("Reddit")
+        capture(page, "inbox")
+        page.locator("#platform-filter").select_option("LinkedIn")
+        page.locator("#search").fill("Release")
+        expect(page.locator(".mention")).to_have_count(1)
+        page.locator("#clear-filters").click()
+        page.locator("#sort").select_option("newest")
+        expect(page.locator(".mention").first).to_contain_text("Casey")
+        page.locator("#sentiment-filter").select_option("abstained")
+        expect(page.locator(".mention")).to_have_count(1)
+        page.locator(".mention").click()
+        expect(page.locator("#evidence")).to_contain_text("Prediction withheld")
+        page.locator("#close-inspector").click()
+        page.locator("#clear-filters").click()
+
+        page.locator("#open-import").click()
+        page.locator("#file").set_input_files({"name": "bad.csv", "mimeType": "text/csv", "buffer": b"text\nx"})
+        expect(page.locator("#import-status")).to_contain_text("Missing required columns")
+        body = HEADER + b'new-01,YouTube,Sam,"  It crashed, again.  ",2026-12-05\ninvalid,Other,Alex,Okay,2026-02-30'
+        page.locator("#file").set_input_files({"name": "mixed.csv", "mimeType": "text/csv", "buffer": body})
+        expect(page.locator("#import-status")).to_contain_text("1 valid · 1 invalid")
+        page.locator("#error-details summary").click()
+        expect(page.locator("#row-errors")).to_contain_text("Row 3")
+        page.locator("#strict").check()
+        expect(page.locator("#import-status")).to_contain_text("Strict mode blocked")
+        expect(page.locator("#score-import")).to_be_disabled()
+        page.locator("#strict").uncheck()
+        page.locator("#score-import").click()
+        expect(page.locator("#class-preview")).to_contain_text("Checkpoint")
+        page.locator("#add-import").click()
+        expect(page.locator("#total")).to_have_text("6")
+
+        first = page.get_by_role("button", name=re.compile(r"^LinkedIn · Release desk"))
+        first.click()
+        expect(page).to_have_url(address + "post/demo-002")
+        capture(page, "inspector")
+        other = context.new_page()
+        other.goto(address + "post/demo-003")
+        expect(other.locator("#identity")).to_contain_text("Schedule desk")
+        page.locator("#note").fill("Note from tab one")
+        other.locator("#note").fill("Note from tab two")
+        expect(other.locator("#announcement")).to_contain_text("saved locally")
+        page.get_by_role("button", name="Needs reply", exact=True).click()
+        expect(page.get_by_role("button", name="Needs reply", exact=True)).to_have_attribute("aria-pressed", "true")
+        other.reload()
+        expect(other.locator("#note")).to_have_value("Note from tab two")
+        other.goto(address + "post/demo-002")
+        expect(other.locator("#note")).to_have_value("Note from tab one")
+        expect(other.get_by_role("button", name="Needs reply", exact=True)).to_have_attribute("aria-pressed", "true")
+
+        page.locator("#pin").click()
+        expect(page).to_have_url(address + "compare")
+        page.locator("#second-post").select_option(label="TikTok · Jordan · demo-004")
+        expect(page.locator("#compare-results tbody tr")).to_have_count(3)
+        capture(page, "compare")
         def changed_model(route):
             response = route.fetch()
             route.fulfill(response=response, json={**response.json(), "model_id": "later-checkpoint"})
-        first.route("**/api/predict", changed_model)
-        first.locator("#compare-text").fill("The update crashed again and support ignored my messages.")
-        first.locator("#compare-submit").click()
-        expect(first.locator("#compare-results")).to_contain_text("different checkpoints")
-        expect(first.locator("#compare-results table")).to_have_count(0)
-        first.locator("#compare-dialog").get_by_role("button", name="Close").click()
-        def changed_batch(route):
-            response = route.fetch()
-            route.fulfill(response=response, json={
-                **response.json(), "model_id": "later-checkpoint", "benchmark_source": "new-evaluation",
-            })
-        first.route("**/api/import", changed_batch)
-        first.locator("#open-import").click()
-        first.locator("#file").set_input_files({
-            "name": "fresh.csv", "mimeType": "text/csv", "buffer": b"text\nThe next update crashed again.",
-        })
-        first.locator("#score-import").click()
-        first.locator("#add-import").click()
-        expect(first.locator("#total")).to_have_text("6")
-        with first.expect_download() as download:
-            first.locator("#export").click()
-        rows = list(csv.DictReader(StringIO(download.value.path().read_text())))
-        added = next(row for row in rows if row["text"] == "The next update crashed again.")
-        assert (added["model_identifier"], added["benchmark_source"]) == ("later-checkpoint", "new-evaluation")
+        page.route("**/api/predict", changed_model)
+        page.locator("#compare-text").fill("The update crashed again and support ignored my messages.")
+        page.locator("#compare-submit").click()
+        expect(page.locator("#compare-results")).to_contain_text("different checkpoints")
+        expect(page.locator("#compare-results table")).to_have_count(0)
 
-    page = browser.new_page()
-    page.goto(address)
-    page.locator("#open-import").click()
-    data = ("text\n" + "".join(f"The update failed {i}. " + "broken " * 130 + "\n" for i in range(5000))).encode()
-    page.locator("#file").set_input_files({"name": "capacity.csv", "mimeType": "text/csv", "buffer": data})
-    page.locator("#score-import").click()
-    page.locator("#add-import").click(timeout=30000)
-    expect(page.locator("#total")).to_have_text("5,000")
-    page.reload()
-    expect(page.locator("#total")).to_have_text("5,000")
-    page.close()
+        page.goto(address + "export")
+        expect(page.locator("#export-summary")).to_have_text("1 reviewed · 5 unreviewed")
+        capture(page, "export")
+        page.locator("#export-scope").select_option("reviewed")
+        first_export = download(page)
+        assert first_export == download(page)
+        records = list(csv.DictReader(StringIO(first_export)))
+        assert len(records) == 1
+        record = records[0]
+        assert record["notes"] == "Note from tab one"
+        assert record["post_id"] == "demo-002" and record["review_status"] == "needs_reply"
+        assert record["checkpoint_id"] and record["reviewed_at"]
+        page.locator("#export-scope").select_option("all")
+        all_records = list(csv.DictReader(StringIO(download(page))))
+        assert len(all_records) == 6
+        assert next(row["text"] for row in all_records if row["post_id"] == "new-01") == "  It crashed, again.  "
 
-    page = browser.new_page()
-    page.add_init_script("""localStorage.setItem('signaldesk-mentions-v1', JSON.stringify({items: [{
-      id: 'legacy', text: 'An existing note', author: '', handle: '', timestamp: '', platform: '',
-      url: '', tier: 'Review first', reason: 'No vocabulary', features: false, prediction: null,
-      status: 'Reviewed', note: 'Migrated reviewer note', modelId: 'legacy-model'
-    }], selected: 'legacy'}))""")
-    page.goto(address)
-    expect(page.locator("#note")).to_have_value("Migrated reviewer note")
-    page.close()
+        page.goto(address + "benchmark")
+        expect(page.locator("#benchmark-content")).to_contain_text("62.23%")
+        expect(page.locator("#benchmark-content")).to_contain_text("1,799")
+        state = page.request.get(address + "api/session").json()
+        if state.get("evaluation", {}).get("logistic_regression", {}).get("macro_recall") == 0.6227383705655375:
+            expect(page.locator("#benchmark-content")).to_contain_text("62.27% versus 62.23%")
+            expect(page.locator("#benchmark-content")).to_contain_text("0.04 percentage points")
+        if not model:
+            expect(page.locator("#benchmark-content")).to_contain_text("No evaluation record attached.")
+        capture(page, "benchmark")
+        page.goto(address + "limitations")
+        expect(page.locator("#limitations-dialog")).to_be_visible()
+        page.goto(address + "post/demo-002")
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect(page.locator("#inspector")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        page.locator("#close-inspector").click()
+        expect(page.locator("#inspector")).to_be_hidden()
+        page.reload()
+        expect(page.locator("#total")).to_have_text("6")
+        page.keyboard.press("Tab")
+        expect(page.get_by_role("link", name="Skip to queue")).to_be_focused()
+        assert not errors, errors
+
+    if not model:
+        page = browser.new_page()
+        page.goto(address)
+        expect(page.locator("#total")).to_have_text("5")
+        fixture = subprocess.check_output([sys.executable, str(ROOT / "data/fixtures/generate.py")])
+        page.locator("#open-import").click()
+        page.locator("#file").set_input_files({"name": "fixture.csv", "mimeType": "text/csv", "buffer": fixture})
+        expect(page.locator("#import-status")).to_contain_text("5000 valid")
+        page.locator("#score-import").click()
+        page.locator("#add-import").click(timeout=30000)
+        expect(page.locator("#total")).to_have_text("5,005")
+        page.reload()
+        expect(page.locator("#total")).to_have_text("5,005")
+        page.close()
 
 
 def run(model):
@@ -97,90 +166,11 @@ def run(model):
         args.extend(("--model", str(model.resolve())))
     with subprocess.Popen(args, stdout=subprocess.PIPE, text=True) as server:
         try:
-            address = server.stdout.readline().strip().removeprefix("Open ")
+            address = server.stdout.readline().strip().removeprefix("Open ") + "/"
             assert address.startswith("http://127.0.0.1:"), address
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(executable_path=os.environ.get("SENTIMENT_CHROMIUM"))
-                context = browser.new_context(viewport={"width": 1440, "height": 950}, accept_downloads=True)
-                page = context.new_page()
-                errors = []
-                page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(address)
-                expect(page.get_by_text("Social Media Inbox Sorter", exact=True)).to_be_visible()
-                page.locator("#open-import").click()
-                page.locator("#file").set_input_files({"name": "bad.csv", "mimeType": "text/csv", "buffer": b"body\nx"})
-                expect(page.locator("#import-status")).to_have_text("The file needs a text column.")
-                page.locator("#import-dialog").get_by_role("button", name="Close").click()
-                page.locator("#example").click()
-                expect(page.locator("#preview li")).to_have_count(5)
-                page.locator("#score-import").click()
-                expect(page.locator("#class-preview")).to_contain_text("1 abstained")
-                page.locator("#add-import").click()
-                expect(page.locator(".mention")).to_have_count(5)
-                tiers = page.locator(".mention .priority").evaluate_all("(nodes) => nodes.map(node => node.dataset.tier)")
-                order = ["Review first", "Monitor", "Low priority"]
-                assert tiers == sorted(tiers, key=order.index)
-                page.locator("#sort").select_option("newest")
-                expect(page.locator(".mention").first).to_contain_text("Casey")
-                page.get_by_text("No recognised features", exact=True).click()
-                expect(page.locator(".mention")).to_have_count(1)
-                page.locator(".mention").click()
-                expect(page.locator("#evidence")).to_contain_text("Prediction withheld")
-                page.locator("#close-inspector").click()
-                page.get_by_text("All mentions", exact=True).click()
-                page.locator("#search").fill("@sample_release")
-                page.locator(".mention").click()
-                expect(page.locator("#evidence progress")).to_have_count(3)
-                page.get_by_role("button", name="Needs reply", exact=True).click()
-                page.locator("#note").fill('Handle, carefully.\nSecond line.')
-                if preview := os.environ.get("SIGNALDESK_PREVIEW"):
-                    page.locator("#search").fill("")
-                    page.locator("#sort").select_option("priority")
-                    page.evaluate("document.activeElement.blur(); window.scrollTo(0, 0)")
-                    page.screenshot(path=preview, full_page=True, animations="disabled")
-                page.locator("#pin").click()
-                expect(page.locator("#pinned-text")).to_contain_text("rollout went smoothly")
-                page.locator("#compare-text").fill("The update crashed again and support ignored my messages.")
-                page.locator("#compare-submit").click()
-                expect(page.locator("#compare-results tbody tr")).to_have_count(3)
-                expect(page.locator("#compare-results")).to_contain_text("Leading margin")
-                page.locator("#compare-dialog").get_by_role("button", name="Close").click()
-                page.reload()
-                expect(page.locator("#note")).to_have_value('Handle, carefully.\nSecond line.')
-                expect(page.get_by_role("button", name="Needs reply", exact=True)).to_have_attribute("aria-pressed", "true")
-                with page.expect_download() as download:
-                    page.locator("#export").click()
-                assert download.value.suggested_filename == "social-media-inbox-sorter-review.csv"
-                exported = list(csv.DictReader(StringIO(download.value.path().read_text())))
-                assert len(exported) == 5
-                reviewed = next(row for row in exported if row["review_status"] == "Needs reply")
-                assert reviewed["reviewer_note"] == "Handle, carefully.\nSecond line."
-                assert reviewed["model_identifier"] and reviewed["predicted_label"]
-                assert all("risk" not in key for key in reviewed)
-                page.locator("#open-benchmark").click()
-                expect(page.locator("#benchmark-content")).to_contain_text("Committed TweetEval benchmark")
-                expect(page.locator("#benchmark-content")).to_contain_text("62.23%")
-                expect(page.locator("#benchmark-content")).to_contain_text("1,799")
-                if not model:
-                    expect(page.locator("#benchmark-content")).to_contain_text("No evaluation record attached.")
-                session = page.request.get(address + "/api/session").json()
-                if session.get("evaluation", {}).get("logistic_regression", {}).get("macro_recall") == 0.6227383705655375:
-                    expect(page.locator("#benchmark-content")).to_contain_text("62.27% versus 62.23%")
-                page.locator("#benchmark-dialog").get_by_role("button", name="Close").click()
-                page.set_viewport_size({"width": 390, "height": 844})
-                expect(page.locator("#inspector")).to_be_visible()
-                assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-                page.locator("#close-inspector").click()
-                expect(page.locator("#inspector")).to_be_hidden()
-                page.reload()
-                page.keyboard.press("Tab")
-                expect(page.get_by_role("link", name="Skip to queue")).to_be_focused()
-                page.keyboard.press("Enter")
-                expect(page.locator("#queue")).to_be_focused()
-                assert not errors, errors
-                if not model:
-                    check_persistence_and_provenance(browser, address)
-                browser.close()
+                verify(browser, address, model)
         finally:
             server.terminate()
 

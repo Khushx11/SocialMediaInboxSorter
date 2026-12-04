@@ -1,4 +1,5 @@
-import {addRows, getView, onRowsChanged, patchRow, readRows, setView} from './storage.js';
+import {columns, createdAt, disposition, postId, reviewed, reviewCSV} from './export.js';
+import {addRows, getView, onRowsChanged, patchRow, readRows, resetRows, setView} from './storage.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, text = '', className = '') => Object.assign(document.createElement(tag), {textContent: text, className});
@@ -11,12 +12,13 @@ const margin = value => {
   const [first, second] = Object.values(value.model_scores).sort((a, b) => b - a);
   return first - second;
 };
-const time = item => Date.parse(item.timestamp);
+const time = item => Date.parse(createdAt(item));
 const announce = message => { $('announcement').textContent = message; };
 let session, items = [], selected, pinned, current, storageAvailable = false;
 const compact = matchMedia("(max-width: 720px)");
 let pendingImport, stagedImport, importVersion = 0, analysisVersion = 0, displayLimit = 100;
-let filter = 'All mentions';
+let filter = 'All posts';
+const statusText = row => disposition(row).replaceAll('_', ' ');
 const active = () => items.find(item => item.id === selected);
 
 async function request(path, body) {
@@ -54,15 +56,11 @@ function balance(rows) {
   return counts;
 }
 const filters = {
-  'All mentions': () => true,
+  'All posts': () => true,
   'Review first': row => row.tier === 'Review first',
-  Negative: row => row.prediction?.label === 'negative',
-  Neutral: row => row.prediction?.label === 'neutral',
-  Positive: row => row.prediction?.label === 'positive',
-  'No recognised features': row => !row.features,
-  Reviewed: row => row.status !== 'New',
-  'Not reviewed': row => row.status === 'New',
-  'Pinned comparison': row => row.id === pinned?.id,
+  Monitor: row => row.tier === 'Monitor',
+  'Low priority': row => row.tier === 'Low priority',
+  'Pinned post': row => row.id === pinned?.id,
 };
 for (const name of Object.keys(filters)) {
   const label = node('label');
@@ -79,13 +77,15 @@ function priorityText(row) {
 }
 function renderQueue() {
   const query = $('search').value.trim().toLowerCase();
-  const matches = items.filter(row => filters[filter](row) && [row.text, row.handle].some(value => value.toLowerCase().includes(query)));
-  const byPriority = (a, b) => tierOrder.indexOf(a.tier) - tierOrder.indexOf(b.tier) ||
-    (b.prediction?.model_scores.negative ?? -1) - (a.prediction?.model_scores.negative ?? -1) ||
-    (a.margin ?? 1) - (b.margin ?? 1);
-  matches.sort($('sort').value === 'newest'
-    ? (a, b) => (Number.isFinite(time(b)) ? time(b) : -Infinity) - (Number.isFinite(time(a)) ? time(a) : -Infinity) || byPriority(a, b)
-    : byPriority);
+  const platform = $('platform-filter').value, sentiment = $('sentiment-filter').value, review = $('review-filter').value;
+  const matches = items.filter(row => filters[filter](row) &&
+    (!platform || row.platform === platform) &&
+    (!sentiment || (row.prediction?.label || 'abstained') === sentiment) &&
+    (!review || disposition(row) === review) &&
+    [row.text, row.author].some(value => (value || '').toLowerCase().includes(query)));
+  const byDate = (a, b) => (time(b) || 0) - (time(a) || 0);
+  const byPriority = (a, b) => tierOrder.indexOf(a.tier) - tierOrder.indexOf(b.tier) || byDate(a, b);
+  matches.sort($('sort').value === 'newest' ? byDate : byPriority);
   $('result-count').textContent = matches.length + ' shown by filter';
   $('empty').hidden = items.length > 0;
   const cards = matches.slice(0, displayLimit).map(row => {
@@ -93,14 +93,14 @@ function renderQueue() {
     card.type = 'button';
     card.dataset.id = row.id;
     card.setAttribute('aria-pressed', String(row.id === selected));
-    card.append(node('strong', [row.author, row.handle].filter(Boolean).join(' · ') || 'Mention'),
+    card.append(node('strong', [row.platform, row.author, createdAt(row).slice(0, 10)].filter(Boolean).join(' · ') || 'Post'),
       node('span', row.text, 'excerpt'),
       node('span', `${row.prediction?.label || 'Abstained'} · Negative ${percent(row.prediction?.model_scores.negative)} · Margin ${points(row.margin)}`, 'metadata'),
-      priorityText(row), node('span', row.status, 'metadata'));
+      priorityText(row), node('span', statusText(row) + (row.source_label ? ' · ' + row.source_label : ''), 'metadata'));
     card.onclick = () => selectMention(row.id);
     return card;
   });
-  if (items.length && !matches.length) cards.push(node('p', 'No mentions match these filters.'));
+  if (items.length && !matches.length) cards.push(node('p', 'No posts match these filters.'));
   if (matches.length > displayLimit) {
     const more = node('button', 'Show 100 more');
     more.onclick = () => {
@@ -116,11 +116,14 @@ function renderQueue() {
 function renderSummary() {
   const counts = balance(items);
   $('total').textContent = items.length.toLocaleString();
-  $('needs').textContent = items.filter(row => ['New', 'Needs reply'].includes(row.status)).length.toLocaleString();
+  $('needs').textContent = items.filter(row => ['unreviewed', 'needs_reply', 'escalate'].includes(disposition(row))).length.toLocaleString();
   const scored = items.length - counts.abstained;
   $('negative').textContent = percent(scored ? counts.negative / scored : null);
-  $('negative').title = 'Share of scored mentions predicted negative. Abstentions are excluded.';
+  $('negative').title = 'Share of scored posts predicted negative. Abstentions are excluded.';
   $('abstained').textContent = counts.abstained.toLocaleString();
+  const platforms = $('platform-filter'), previous = platforms.value;
+  platforms.replaceChildren(new Option('All platforms', ''), ...[...new Set(items.map(row => row.platform).filter(Boolean))].sort().map(name => new Option(name, name)));
+  platforms.value = [...platforms.options].some(option => option.value === previous) ? previous : '';
   $('export').disabled = !items.length;
   $('sort').options[1].disabled = !items.some(row => Number.isFinite(time(row)));
   if ($('sort').options[1].disabled) $('sort').value = 'priority';
@@ -155,12 +158,22 @@ $('inspector').addEventListener('keydown', event => {
 });
 function renderInspector(keepNote = false) {
   const row = active();
+  const inspectNav = $('inspect-nav');
+  inspectNav.href = row ? '/post/' + encodeURIComponent(postId(row)) : '/inbox';
+  inspectNav.setAttribute('aria-disabled', String(!row));
   $('inspector').hidden = !row;
   $('inspector').classList.toggle('open', Boolean(row));
   syncInspectorSheet();
   if (!row) return;
-  $('identity').textContent = [row.author, row.handle, row.timestamp, row.platform].filter(Boolean).join(' · ');
+  $('identity').textContent = [row.platform, row.author, createdAt(row), postId(row)].filter(Boolean).join(' · ');
   $('original').textContent = row.text;
+  const url = $('post-url');
+  url.hidden = true;
+  url.removeAttribute('href');
+  try {
+    const original = new URL(row.url);
+    if (['http:', 'https:'].includes(original.protocol)) { url.href = original.href; url.hidden = false; }
+  } catch { /* Optional source link. */ }
   if (!keepNote) $('note').value = row.note;
   const evidence = [priorityText(row), node('p', row.features
     ? 'Prediction: ' + row.prediction.label + ' · Learned features present · Margin ' + points(row.margin)
@@ -171,15 +184,16 @@ function renderInspector(keepNote = false) {
       const line = node('div');
       line.dataset.tone = name;
       const bar = Object.assign(document.createElement('progress'), {max: 1, value: row.prediction.model_scores[name]});
-      bar.setAttribute('aria-label', name + ' model score');
+      bar.setAttribute('aria-label', name + ' class score');
       line.append(node('span', name), bar, node('span', percent(bar.value)));
       scores.append(line);
     }
     evidence.push(scores);
   }
   if (row.modelId !== session?.model_id) evidence.push(node('p', 'Scored with an earlier checkpoint. Export retains its original model identifier.', 'warning'));
+  evidence.push(node('p', 'Uncalibrated class scores'), node('p', 'Checkpoint · ' + row.modelId, 'metadata'));
   $('evidence').replaceChildren(...evidence);
-  document.querySelectorAll('[data-review]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.review === row.status)));
+  document.querySelectorAll('[data-review]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.review === disposition(row))));
 }
 function render() { renderSummary(); renderQueue(); renderInspector(); }
 function selectMention(id) {
@@ -188,21 +202,31 @@ function selectMention(id) {
   renderQueue();
   renderInspector();
   $('inspector-title').focus({preventScroll: true});
+  updateLocation('/post/' + encodeURIComponent(postId(active())));
 }
 $('close-inspector').onclick = async () => {
   const id = selected;
   await saveView('selected', undefined);
   if (selected !== id) return;
   selected = undefined;
+  updateLocation('/inbox');
   renderInspector();
   renderQueue();
   ($('rows').querySelector('[data-id="' + id + '"]') || $('queue')).focus();
 };
-$('search').oninput = $('sort').onchange = () => { displayLimit = 100; renderQueue(); };
+function updateQueue() { displayLimit = 100; renderQueue(); }
+$('search').oninput = updateQueue;
+for (const id of ['sort', 'platform-filter', 'sentiment-filter', 'review-filter']) $(id).onchange = updateQueue;
+$('clear-filters').onclick = () => {
+  filter = 'All posts';
+  $('filters').querySelector('input').checked = true;
+  for (const id of ['search', 'platform-filter', 'sentiment-filter', 'review-filter']) $(id).value = '';
+  updateQueue();
+};
 async function saveReview(id, patch, message) {
   try {
     const updated = await patchRow(id, patch);
-    if (!updated) throw new Error('Missing mention.');
+    if (!updated) throw new Error('Missing post.');
     const existing = items.find(row => row.id === id);
     if (existing) Object.assign(existing, updated);
     if ('status' in patch) await refreshRows();
@@ -211,7 +235,10 @@ async function saveReview(id, patch, message) {
 }
 for (const button of document.querySelectorAll('[data-review]')) {
   button.onclick = () => {
-    if (active()) saveReview(selected, {status: button.dataset.review}, 'Mention marked ' + button.dataset.review.toLowerCase() + '.');
+    if (active() && disposition(active()) !== button.dataset.review) {
+      saveReview(selected, {status: button.dataset.review, reviewed_at: new Date().toISOString()},
+        'Post marked ' + button.dataset.review.replaceAll('_', ' ') + '.');
+    }
   };
 }
 $('note').oninput = () => {
@@ -223,30 +250,36 @@ async function preview(body) {
   const version = ++importVersion;
   pendingImport = stagedImport = undefined;
   $('preview').replaceChildren();
+  $('error-details').hidden = true;
   $('class-preview').hidden = true;
   $('score-import').disabled = $('add-import').disabled = true;
   $('import-status').textContent = 'Checking CSV…';
   try {
-    const result = await request('/api/preview', body);
+    const result = await request('/api/preview' + strictQuery(), body);
     if (version !== importVersion) return;
     pendingImport = body;
-    const c = result.counts;
-    $('import-status').textContent = `${c.detected} rows detected · ${c.empty} empty skipped · ${c.duplicate} duplicates collapsed · ${c.over_limit} over 1,000 characters skipped.`;
-    $('preview').append(...result.mentions.map(row => node('li', row.text)));
-    $('score-import').disabled = !result.mentions.length;
+    const skipped = result.errors.filter(issue => issue.skipped).length;
+    $('import-status').textContent = result.detected + ' rows · ' + result.valid + ' valid · ' + (result.errors.length - skipped) + ' invalid · ' + skipped + ' skipped.';
+    if ($('strict').checked && result.errors.length) $('import-status').textContent += ' Strict mode blocked this batch.';
+    $('row-errors').replaceChildren(...result.errors.map(issue => node('li', 'Row ' + issue.row + ' · ' + issue.reason)));
+    $('error-details').hidden = !result.errors.length;
+    $('preview').append(...result.posts.map(row => node('li', row.platform + ' · ' + row.author + ' · ' + row.text)));
+    $('score-import').disabled = !result.valid;
   } catch (error) {
     if (version === importVersion) $('import-status').textContent = error.message;
   }
 }
+const strictQuery = () => $('strict').checked ? '?strict=1' : '';
+$('strict').onchange = () => { if (pendingImport) preview(pendingImport); };
 $('open-import').onclick = () => open('import-dialog');
 $('file').onchange = () => {
   const [file] = $('file').files;
   if (file) preview(file);
 };
-$('example').onclick = async () => {
+$('example').onclick = $('empty-example').onclick = async () => {
   open('import-dialog');
   try {
-    const response = await fetch('/mentions.csv');
+    const response = await fetch('/posts.csv');
     if (!response.ok) throw new Error('Example CSV unavailable.');
     await preview(await response.blob());
   } catch (error) { $('import-status').textContent = error.message; }
@@ -258,13 +291,15 @@ $('score-import').onclick = async () => {
   $('class-preview').hidden = false;
   $('class-preview').textContent = 'Scoring valid rows locally…';
   try {
-    const result = await request('/api/import', pendingImport);
+    const result = await request('/api/import' + strictQuery(), pendingImport);
     if (version !== importVersion) return;
     if (!result.model_id) throw new Error('The scoring response is missing its checkpoint identifier.');
     stagedImport = result;
-    const c = balance(stagedImport.mentions);
+    const c = balance(stagedImport.posts);
     $('class-preview').textContent = `Scored preview · ${c.negative} negative · ${c.neutral} neutral · ${c.positive} positive · ${c.abstained} abstained.`;
-    $('add-import').disabled = !storageAvailable || !stagedImport.mentions.length;
+    const counts = tierOrder.map(tier => tier + ': ' + stagedImport.posts.filter(row => row.tier === tier).length);
+    $('class-preview').textContent += ' ' + counts.join(' · ') + '. Checkpoint ' + result.model_id;
+    $('add-import').disabled = !storageAvailable || !stagedImport.posts.length;
   } catch (error) {
     if (version !== importVersion) return;
     $('class-preview').textContent = error.message;
@@ -277,12 +312,12 @@ $('add-import').onclick = async () => {
   const version = importVersion;
   $('add-import').disabled = $('file').disabled = true;
   try {
-    const added = await addRows(batch.mentions.map(row => ({
-      ...row, id: crypto.randomUUID(), status: 'New', note: '', modelId: batch.model_id,
+    const added = await addRows(batch.posts.map(row => ({
+      ...row, id: crypto.randomUUID(), status: 'unreviewed', note: '', reviewed_at: null, modelId: batch.model_id,
       source: batch.benchmark_source || '',
     })));
     if (version === importVersion) stagedImport = undefined;
-    filter = 'All mentions';
+    filter = 'All posts';
     $('filters').querySelector('input').checked = true;
     $('search').value = '';
     displayLimit = 100;
@@ -291,36 +326,36 @@ $('add-import').onclick = async () => {
     $('queue').focus();
     $('rows').classList.remove('importing');
     if (added) requestAnimationFrame(() => $('rows').classList.add('importing'));
-    announce(`${added} mentions imported · ${batch.mentions.length - added} already in the inbox.`);
+    announce(`${added} posts imported · ${batch.posts.length - added} already in the inbox.`);
   } catch {
     $('class-preview').textContent = 'Browser storage could not commit this batch. The saved inbox was not overwritten.';
     if (version === importVersion) $('add-import').disabled = false;
   } finally { $('file').disabled = false; }
 };
-function csvCell(value, protect = false) {
-  const text = String(value ?? '');
-  const safe = protect && /^(?:\s*[=+@-]|[\t\r\n])/.test(text) ? "'" + text : text;
-  return '"' + safe.replaceAll('"', '""') + '"';
+function renderExport(rows) {
+  const count = rows.filter(reviewed).length;
+  const unreviewed = rows.length - count;
+  $('export-summary').textContent = count + ' reviewed · ' + unreviewed + ' unreviewed';
+  $('export-warning').hidden = !unreviewed || $('export-scope').value === 'reviewed';
+  $('export-warning').textContent = 'This download includes unreviewed posts.';
+  $('download').disabled = !($('export-scope').value === 'reviewed' ? count : rows.length);
 }
-$('export').onclick = async () => {
-  let snapshot;
-  try { snapshot = await readRows(); }
-  catch { writeFailure(); return; }
-  const header = ['mention_id','text','author','handle','timestamp','platform','url','predicted_label','positive_score','neutral_score',
-    'negative_score','leading_margin','priority_tier','priority_reason','review_status','reviewer_note','model_identifier','benchmark_source','export_timestamp'];
-  const now = new Date().toISOString();
-  const lines = snapshot.map(row => [
-    row.id, row.text, row.author, row.handle, row.timestamp, row.platform, row.url, row.prediction?.label,
-    row.prediction?.model_scores.positive, row.prediction?.model_scores.neutral, row.prediction?.model_scores.negative,
-    row.margin, row.tier, row.reason, row.status, row.note, row.modelId, row.source, now,
-  ].map((value, index) => csvCell(value, (index >= 1 && index <= 6) || index === 15)).join(','));
-  const url = URL.createObjectURL(new Blob([[header.join(','), ...lines].join('\r\n') + '\r\n'], {type: 'text/csv;charset=utf-8'}));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = 'social-media-inbox-sorter-review.csv';
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  announce('Exported ' + snapshot.length + ' mentions.');
+$('export-columns').textContent = columns.join(', ');
+$('export-scope').onchange = () => renderExport(items);
+$('export').onclick = () => navigate('/export');
+$('download').onclick = async () => {
+  try {
+    const snapshot = await readRows();
+    const rows = $('export-scope').value === 'reviewed' ? snapshot.filter(reviewed) : snapshot;
+    if (!rows.length) { renderExport(snapshot); return; }
+    const url = URL.createObjectURL(new Blob([reviewCSV(rows)], {type: 'text/csv;charset=utf-8'}));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'social-media-inbox-sorter-review.csv';
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    $('export-status').textContent = 'Downloaded ' + rows.length + ' rows · ' + anchor.download;
+  } catch { $('export-status').textContent = 'Could not read saved posts. Retry the download.'; }
 };
 function table(headers, rows) {
   const result = node('table'), head = node('thead'), body = node('tbody'), header = node('tr');
@@ -335,7 +370,7 @@ function table(headers, rows) {
   return result;
 }
 function renderCompare() {
-  $('pinned-text').textContent = pinned?.text || 'Pin a mention from the inspector.';
+  $('pinned-text').textContent = pinned?.text || 'Pin a post from the inspector.';
   $('pinned-label').textContent = pinned ? pinned.prediction?.label || 'Abstained · No recognised vocabulary' : '';
   $('unpin').disabled = !pinned;
   $('use-selected').disabled = !active();
@@ -345,7 +380,7 @@ function renderCompare() {
   target.append(node('p', 'Current prediction: ' + (current.prediction?.label || 'Abstained · No recognised vocabulary')));
   if (!pinned) return;
   if (pinned.modelId !== current.modelId) {
-    target.append(node('p', 'The current text and pinned mention use different checkpoints. Pin a mention scored with the current checkpoint to compare.', 'warning'));
+    target.append(node('p', 'The current text and pinned post use different checkpoints. Pin a post scored with the current checkpoint to compare.', 'warning'));
     return;
   }
   if (!pinned.prediction || !current.prediction) return;
@@ -356,19 +391,40 @@ function renderCompare() {
     ' (' + delta(margin(current.prediction) - margin(pinned.prediction)) + ')'),
     table(['Class', 'Pinned', 'Current', 'Change'], classes.map(name => [name, percent(before[name]), percent(after[name]), delta(after[name] - before[name])])));
 }
-function openCompare() { renderCompare(); open('compare-dialog'); }
-$('open-compare').onclick = openCompare;
+function openCompare() {
+  for (const id of ['first-post', 'second-post']) {
+    $(id).replaceChildren(new Option('Choose a post', ''), ...items.map(row =>
+      new Option([row.platform, row.author, postId(row)].filter(Boolean).join(' · '), row.id)));
+  }
+  $('first-post').value = pinned?.id || '';
+  renderCompare();
+  open('compare-dialog');
+}
+$('first-post').onchange = () => {
+  pinned = items.find(row => row.id === $('first-post').value);
+  saveView('pinned', pinned);
+  renderCompare();
+};
+$('second-post').onchange = () => {
+  const row = items.find(item => item.id === $('second-post').value);
+  if (!row) return;
+  analysisVersion++;
+  $('compare-text').value = row.text;
+  $('compare-status').textContent = 'Showing saved class scores.';
+  current = {prediction: row.prediction, modelId: row.modelId};
+  renderCompare();
+};
 $('pin').onclick = () => {
   pinned = active();
   current = undefined;
   analysisVersion++;
   $('compare-text').value = '';
-  $('compare-status').textContent = 'Pinned the selected mention.';
+  $('compare-status').textContent = 'Pinned the selected post.';
   saveView('pinned', pinned);
   renderQueue();
-  openCompare();
+  navigate('/compare');
 };
-$('unpin').onclick = () => { pinned = undefined; saveView('pinned', undefined); renderQueue(); renderCompare(); };
+$('unpin').onclick = () => { pinned = undefined; $('first-post').value = ''; saveView('pinned', undefined); renderQueue(); renderCompare(); };
 $('use-selected').onclick = () => {
   const row = active();
   if (!row) return;
@@ -423,6 +479,8 @@ async function openBenchmark() {
   let committed;
   try { committed = await request('/benchmark.json'); }
   catch (error) { area.replaceChildren(node('p', error.message)); return; }
+  try { session = await request('/api/session'); }
+  catch { session = undefined; }
   const report = session?.evaluation;
   area.replaceChildren(node('h3', 'Loaded checkpoint'), node('p', session?.checkpoint || 'Checkpoint unavailable'),
     node('p', session?.model_id || '', 'mono'));
@@ -434,7 +492,7 @@ async function openBenchmark() {
   if (report) drawReport(area, report);
   else area.append(node('p', 'No evaluation record attached.'));
   if (report?.dataset === committed.dataset && report.logistic_regression.macro_recall !== committed.logistic_regression.macro_recall) {
-    area.append(node('p', `Loaded and committed results differ · ${percent(report.logistic_regression.macro_recall)} versus ${percent(committed.logistic_regression.macro_recall)} macro recall. The reason for this difference is unverified.`, 'warning'));
+    area.append(node('p', `Loaded and committed results differ · ${percent(report.logistic_regression.macro_recall)} versus ${percent(committed.logistic_regression.macro_recall)} macro recall. Difference: ${(Math.abs(report.logistic_regression.macro_recall - committed.logistic_regression.macro_recall) * 100).toFixed(2)} percentage points. The reason for this difference remains unverified.`, 'warning'));
   }
   const source = node('a', 'Committed TweetEval source');
   source.href = committed.source;
@@ -442,23 +500,92 @@ async function openBenchmark() {
   drawReport(area, committed);
   area.append(node('p', 'Published test split: 12,284 posts, including 5,937 neutral. Logistic regression classified 1,799 actual neutral posts as negative.'));
 }
-$('open-benchmark').onclick = $('inspect-benchmark').onclick = openBenchmark;
+$('inspect-benchmark').onclick = () => navigate('/benchmark');
+function updateLocation(path, push = true) {
+  if (push && location.pathname !== path) history.pushState({}, '', path);
+  for (const link of document.querySelectorAll('.masthead nav a')) {
+    if (link.pathname === location.pathname && (link.id !== 'inspect-nav' || location.pathname.startsWith('/post/'))) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+function navigate(path, push = true) {
+  for (const dialog of document.querySelectorAll('dialog[open]:not(#import-dialog):not(#rule-dialog)')) dialog.close();
+  updateLocation(path, push);
+  if (path === '/compare') openCompare();
+  else if (path === '/benchmark') openBenchmark();
+  else if (path === '/export') { renderExport(items); open('export-dialog'); }
+  else if (path === '/limitations') open('limitations-dialog');
+  else if (path.startsWith('/post/')) {
+    const row = items.find(item => '/post/' + encodeURIComponent(postId(item)) === path);
+    if (row) {
+      selected = row.id;
+      saveView('selected', selected);
+      render();
+      $('inspector-title').focus({preventScroll: true});
+    } else announce('Post unavailable in this browser. Open the inbox to choose another post.');
+  } else if (selected) {
+    selected = undefined;
+    saveView('selected', undefined);
+    render();
+  }
+}
+document.addEventListener('click', event => {
+  const link = event.target.closest('[data-route]');
+  if (link?.getAttribute('aria-disabled') === 'true') { event.preventDefault(); return; }
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  navigate(link.pathname);
+});
+for (const [id, route] of [['compare-dialog','/compare'], ['benchmark-dialog','/benchmark'], ['export-dialog','/export'], ['limitations-dialog','/limitations']]) {
+  $(id).addEventListener('close', () => {
+    if (!$(id).open && location.pathname === route) updateLocation(active() ? '/post/' + encodeURIComponent(postId(active())) : '/inbox');
+  });
+}
+window.addEventListener('popstate', () => navigate(location.pathname, false));
+$('reset').onclick = async () => {
+  if (!confirm('Clear the local inbox, review notes and comparison pin for this browser?')) return;
+  try {
+    await resetRows();
+    selected = pinned = current = undefined;
+    await refreshRows();
+    navigate('/inbox');
+    announce('Local review data cleared.');
+  } catch { writeFailure(); }
+};
+$('retry').onclick = () => location.reload();
+async function loadDemo() {
+  if (await getView('demo-loaded')) return;
+  if (!items.length) {
+    const response = await fetch('/posts.csv');
+    if (!response.ok) throw new Error('Could not load the example CSV.');
+    const result = await request('/api/import', await response.blob());
+    await addRows(result.posts.map(row => ({
+      ...row, id: crypto.randomUUID(), status: 'unreviewed', note: '', reviewed_at: null,
+      modelId: result.model_id, source: result.benchmark_source || '',
+    })));
+    items = await readRows();
+  }
+  await setView('demo-loaded', true);
+}
 (async function start() {
   try {
     [items, selected, pinned] = await Promise.all([readRows(), getView('selected'), getView('pinned')]);
     storageAvailable = true;
-    if (stagedImport?.mentions.length) $('add-import').disabled = false;
+    if (stagedImport?.posts.length) $('add-import').disabled = false;
   } catch { announce('Browser storage is unavailable. The inbox cannot save imports or reviews.'); }
   try {
     session = await request('/api/session');
-    $('mode').textContent = session.mode;
-    if (storageAvailable && items.some(row => row.modelId !== session.model_id)) {
-      announce('Some mentions were scored with an earlier checkpoint. Their original scores and identifiers are retained.');
+    if (storageAvailable) await loadDemo();
+    if (items.some(row => row.modelId !== session.model_id)) {
+      announce('Some posts were scored with an earlier checkpoint. Their original scores and identifiers are retained.');
     }
   } catch (error) {
-    $('mode').textContent = 'Model unavailable';
-    announce(error.message);
+    $('retry').hidden = false;
+    announce(error.message + ' Open Limitations to retry.');
   }
+  $('loading').hidden = true;
   render();
+  if (location.pathname !== '/inbox') navigate(location.pathname, false);
+  else updateLocation('/inbox', false);
   if (compact.matches && active()) $('inspector-title').focus();
 })();

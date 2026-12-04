@@ -1,0 +1,110 @@
+{
+  "checkpoint_sha256": "af48a4cfc31e033837575d813cf20a213861345b67dbade94d4ae9db913a0727",
+  "input_sha256": {
+    "go-test.tsv": "0587b2dd8b27b97352adbfc3fb083d46005c8946657fdc2b1ca8b1cc7f1f8be4",
+    "emotions.txt": "45c3ef86782d2a4d7fedcd6d8c111aa0d0e94720689bd164fac94fefb4495a89",
+    "airline.zip": "c0dbee48cac32110a607430dc5c1941a1728383adef20a893ded91adbbba2de2"
+  },
+  "reddit_goemotions_mapped": {
+    "counts": {
+      "source_rows": 5427,
+      "unmapped_or_empty": 888,
+      "duplicate_rows_removed": 6,
+      "eligible": 4533,
+      "scored": 4533
+    },
+    "scored_metrics": {
+      "macro_f1": 0.5609481277545535,
+      "accuracy": 0.5801897198323406,
+      "confusion_matrix": [
+        [
+          892,
+          97,
+          81
+        ],
+        [
+          776,
+          486,
+          343
+        ],
+        [
+          430,
+          176,
+          1252
+        ]
+      ],
+      "class_metrics": {
+        "negative": {
+          "precision": 0.4251668255481411,
+          "recall": 0.8336448598130841,
+          "f1-score": 0.5631313131313131,
+          "support": 1070.0
+        },
+        "neutral": {
+          "precision": 0.6403162055335968,
+          "recall": 0.30280373831775703,
+          "f1-score": 0.41116751269035534,
+          "support": 1605.0
+        },
+        "positive": {
+          "precision": 0.747016706443914,
+          "recall": 0.673842841765339,
+          "f1-score": 0.7085455574419921,
+          "support": 1858.0
+        }
+      },
+      "macro_recall": 0.6034304799653935
+    }
+  },
+  "airline_complaints": {
+    "counts": {
+      "source_rows": 14640,
+      "duplicate_rows_removed": 215,
+      "conflicting_duplicate_rows": 177,
+      "eligible": 14248,
+      "scored": 14248
+    },
+    "scored_metrics": {
+      "macro_f1": 0.6329783190814937,
+      "accuracy": 0.6730769230769231,
+      "confusion_matrix": [
+        [
+          6078,
+          2090,
+          898
+        ],
+        [
+          582,
+          1765,
+          620
+        ],
+        [
+          208,
+          260,
+          1747
+        ]
+      ],
+      "class_metrics": {
+        "negative": {
+          "precision": 0.8849737914967968,
+          "recall": 0.6704169424222369,
+          "f1-score": 0.7628969499184135,
+          "support": 9066.0
+        },
+        "neutral": {
+          "precision": 0.4289185905224787,
+          "recall": 0.5948769801145939,
+          "f1-score": 0.49844676645015534,
+          "support": 2967.0
+        },
+        "positive": {
+          "precision": 0.5350689127105667,
+          "recall": 0.7887133182844244,
+          "f1-score": 0.6375912408759125,
+          "support": 2215.0
+        }
+      },
+      "macro_recall": 0.6846690802737517
+    }
+  }
+}
