@@ -26,14 +26,16 @@ def download(page):
     with page.expect_download() as result:
         page.locator("#download").click()
     assert result.value.suggested_filename == "social-media-inbox-sorter-review.csv"
-    return result.value.path().read_text()
+    payload = result.value.path().read_bytes()
+    assert payload.startswith(bytes.fromhex("efbbbf"))
+    return payload.decode("utf-8-sig")
 
 
 def check_design_system(context, address):
     page = context.new_page()
     page.emulate_media(color_scheme="dark", reduced_motion="reduce")
     page.goto(address)
-    expect(page.locator("#total")).to_have_text("6")
+    expect(page.locator("#total")).to_have_text("9")
     expect(page.locator("body")).to_have_css("background-color", "rgb(11, 11, 15)")
     assert page.locator("#loading i").first.evaluate("el => getComputedStyle(el, '::after').animationName") == "none"
 
@@ -65,6 +67,12 @@ def check_design_system(context, address):
           return Object.fromEntries(names.map(key => [key, style.getPropertyValue('--' + key).trim().replace(/^#fff$/, '#ffffff')]));
         }""")
         contrast(tokens)
+        for label in page.locator(".platform-label").all():
+            platform = label.get_attribute("data-platform")
+            color = label.evaluate("el => getComputedStyle(el).color")
+            rgb = list(map(int, re.findall(r"\d+", color)))[:3]
+            platform_hex = "#" + "".join(f"{value:02x}" for value in rgb)
+            contrast({**tokens, "link": platform_hex})
         for width in (1280, 1024, 768, 390):
             page.set_viewport_size({"width": width, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
@@ -104,17 +112,22 @@ def verify(browser, address, model):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(address)
         expect(page).to_have_url(address + "inbox")
-        expect(page.locator("#total")).to_have_text("5")
+        expect(page.locator("#total")).to_have_text("8")
         expect(page.get_by_role("heading", name="Inbox", exact=True)).to_be_visible()
         assert "tweeteval" not in page.locator("body").inner_text().lower()
-        expect(page.locator(".mention").first).to_contain_text("Reddit")
+        expect(page.locator(".platform-label[data-platform=snapchat]")).to_be_visible()
         capture(page, "inbox")
         page.locator("#platform-filter").select_option("LinkedIn")
         page.locator("#search").fill("Release")
         expect(page.locator(".mention")).to_have_count(1)
+        expect(page).to_have_url(re.compile(r"q=Release.*platform=LinkedIn"))
+        page.reload()
+        expect(page.locator("#search")).to_have_value("Release")
+        expect(page.locator("#platform-filter")).to_have_value("LinkedIn")
+        expect(page.locator(".mention")).to_have_count(1)
         page.locator("#clear-filters").click()
         page.locator("#sort").select_option("newest")
-        expect(page.locator(".mention").first).to_contain_text("Casey")
+        expect(page.locator(".mention").first).to_contain_text("Emery")
         page.locator("#sentiment-filter").select_option("abstained")
         expect(page.locator(".mention")).to_have_count(1)
         page.locator(".mention").click()
@@ -125,7 +138,7 @@ def verify(browser, address, model):
         page.locator("#open-import").click()
         page.locator("#file").set_input_files({"name": "bad.csv", "mimeType": "text/csv", "buffer": b"text\nx"})
         expect(page.locator("#import-status")).to_contain_text("Missing required columns")
-        body = HEADER + b'new-01,YouTube,Sam,"  It crashed, again.  ",2026-12-05\ninvalid,Other,Alex,Okay,2026-02-30'
+        body = HEADER + b'new-01,YouTube,=1+1,"  It crashed, again.  ",2026-12-05\ninvalid,Other,Alex,Okay,2026-02-30'
         page.locator("#file").set_input_files({"name": "mixed.csv", "mimeType": "text/csv", "buffer": body})
         expect(page.locator("#import-status")).to_contain_text("1 valid · 1 invalid")
         page.locator("#error-details summary").click()
@@ -137,11 +150,11 @@ def verify(browser, address, model):
         page.locator("#score-import").click()
         expect(page.locator("#class-preview")).to_contain_text("Checkpoint")
         page.locator("#add-import").click()
-        expect(page.locator("#total")).to_have_text("6")
+        expect(page.locator("#total")).to_have_text("9")
 
-        first = page.get_by_role("button", name=re.compile(r"^LinkedIn · Release desk"))
+        first = page.get_by_role("button", name=re.compile(r"^LinkedIn\s+Release desk"))
         first.click()
-        expect(page).to_have_url(address + "post/demo-002")
+        expect(page).to_have_url(re.compile(re.escape(address + "post/demo-002") + r"(?:\?.*)?$"))
         capture(page, "inspector")
         other = context.new_page()
         other.goto(address + "post/demo-003")
@@ -158,7 +171,7 @@ def verify(browser, address, model):
         expect(other.get_by_role("button", name="Needs reply", exact=True)).to_have_attribute("aria-pressed", "true")
 
         page.locator("#pin").click()
-        expect(page).to_have_url(address + "compare")
+        expect(page).to_have_url(re.compile(re.escape(address + "compare") + r"(?:\?.*)?$"))
         page.locator("#second-post").select_option(label="TikTok · Jordan · demo-004")
         expect(page.locator("#compare-results tbody tr")).to_have_count(3)
         capture(page, "compare")
@@ -172,7 +185,7 @@ def verify(browser, address, model):
         expect(page.locator("#compare-results table")).to_have_count(0)
 
         page.goto(address + "export")
-        expect(page.locator("#export-summary")).to_have_text("1 reviewed · 5 unreviewed")
+        expect(page.locator("#export-summary")).to_have_text("1 reviewed · 8 unreviewed")
         capture(page, "export")
         page.locator("#export-scope").select_option("reviewed")
         first_export = download(page)
@@ -185,7 +198,10 @@ def verify(browser, address, model):
         assert record["checkpoint_id"] and record["reviewed_at"]
         page.locator("#export-scope").select_option("all")
         all_records = list(csv.DictReader(StringIO(download(page))))
-        assert len(all_records) == 6
+        assert len(all_records) == 9
+        assert next(row["author"] for row in all_records if row["post_id"] == "new-01") == "'=1+1"
+        assert next(row["author"] for row in all_records if row["post_id"] == "demo-007") == "Renée"
+        assert "🎬" in next(row["text"] for row in all_records if row["post_id"] == "demo-007")
         assert next(row["text"] for row in all_records if row["post_id"] == "new-01") == "  It crashed, again.  "
 
         page.goto(address + "benchmark")
@@ -207,7 +223,7 @@ def verify(browser, address, model):
         page.locator("#close-inspector").click()
         expect(page.locator("#inspector")).to_be_hidden()
         page.reload()
-        expect(page.locator("#total")).to_have_text("6")
+        expect(page.locator("#total")).to_have_text("9")
         page.keyboard.press("Tab")
         expect(page.get_by_role("link", name="Skip to queue")).to_be_focused()
         assert not errors, errors
@@ -216,16 +232,20 @@ def verify(browser, address, model):
     if not model:
         page = browser.new_page()
         page.goto(address)
-        expect(page.locator("#total")).to_have_text("5")
+        expect(page.locator("#total")).to_have_text("8")
         fixture = subprocess.check_output([sys.executable, str(ROOT / "data/fixtures/generate.py")])
         page.locator("#open-import").click()
         page.locator("#file").set_input_files({"name": "fixture.csv", "mimeType": "text/csv", "buffer": fixture})
         expect(page.locator("#import-status")).to_contain_text("5000 valid")
         page.locator("#score-import").click()
         page.locator("#add-import").click(timeout=30000)
-        expect(page.locator("#total")).to_have_text("5,005")
+        expect(page.locator("#total")).to_have_text("5,008")
+        expect(page.locator(".mention")).to_have_count(100)
+        page.get_by_role("button", name="Next 100").click()
+        expect(page.get_by_text("Page 2 of 51", exact=True)).to_be_visible()
+        expect(page.locator(".mention")).to_have_count(100)
         page.reload()
-        expect(page.locator("#total")).to_have_text("5,005")
+        expect(page.locator("#total")).to_have_text("5,008")
         page.close()
 
 

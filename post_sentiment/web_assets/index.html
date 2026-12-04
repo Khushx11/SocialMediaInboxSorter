@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Social Media Inbox Sorter</title>
   <meta name="description" content="Import social posts, rank them by sentiment evidence, review what needs attention, and export a human-checked inbox.">
+  <link rel="icon" href="/inbox-mark.svg" type="image/svg+xml">
+  <meta property="og:title" content="Social Media Inbox Sorter">
+  <meta property="og:description" content="See what needs a reply first.">
+  <meta property="og:image" content="/inbox-social.png">
   <script src="/preferences.js"></script>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" type="module"></script>
@@ -46,7 +50,7 @@
         <p class="muted">Priority sets the review order. Its ability to identify urgent posts is unverified.</p>
         <div class="section-head"><span id="result-count" class="mono"></span>
           <label for="sort">Sort <select id="sort"><option value="priority">Priority</option><option value="newest" disabled>Newest</option></select></label></div>
-        <div id="empty" class="empty"><p>Import a CSV to start triage.</p><button id="empty-example">Preview example CSV</button></div>
+        <div id="empty" class="empty"><img src="/inbox-mark.svg" width="44" height="44" alt=""><p>Import a CSV to start triage.</p><button id="empty-example">Preview example CSV</button></div>
         <div id="loading" aria-label="Loading inbox"><i></i><i></i><i></i></div><div id="rows"></div>
       </section>
       <section id="inspector" class="inspector" aria-labelledby="inspector-title" hidden>
@@ -96,7 +100,7 @@
   </dialog>
 <dialog id="export-dialog" aria-labelledby="export-title"><div class="section-head"><h2 id="export-title">Export reviews</h2><button data-close>Close</button></div>
 <p id="export-summary"></p><label for="export-scope">Scope</label><select id="export-scope"><option value="all">All posts</option><option value="reviewed">Reviewed posts only</option></select>
-<p id="export-warning" class="warning"></p><p>When opening CSVs in a spreadsheet, import columns as text to preserve original content.</p><details><summary>CSV columns</summary><p id="export-columns"></p></details><button class="primary" id="download">Download CSV</button><p id="export-status" role="status"></p></dialog>
+<p id="export-warning" class="warning"></p><p>CSV includes a UTF-8 signature for spreadsheet compatibility. Formula-like text receives a leading apostrophe.</p><details><summary>CSV columns</summary><p id="export-columns"></p></details><button class="primary" id="download">Download CSV</button><p id="export-status" role="status"></p></dialog>
 <dialog id="limitations-dialog" aria-labelledby="limitations-title"><div class="section-head"><h2 id="limitations-title">Limitations</h2><button data-close>Close</button></div>
 <p>This desk reviews imported English posts locally. It has no live ingestion or reply publishing. The historical evaluation covers short posts from one platform; sentiment quality on other platforms remains unverified.</p><p>Class scores are uncalibrated. Priority rules order human review and have not been validated for urgency detection.</p><p><a href="/benchmark" data-route>Research evidence and dataset provenance</a></p>
 <button id="reset" class="danger">Reset local review data</button><button id="retry" hidden>Retry loading local data</button></dialog>

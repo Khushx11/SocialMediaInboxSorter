@@ -7,7 +7,7 @@ from io import StringIO
 REQUIRED = ("post_id", "platform", "author", "text", "created_at")
 OPTIONAL = ("url", "language", "source_label")
 PLATFORMS = {name.casefold(): name for name in (
-    "Instagram", "X", "TikTok", "Facebook", "LinkedIn", "YouTube", "Reddit", "Other",
+    "Instagram", "X", "TikTok", "Facebook", "LinkedIn", "YouTube", "Reddit", "Snapchat", "Other",
 )}
 MAX_ROWS = 5000
 MAX_TEXT = 1000

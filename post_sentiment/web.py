@@ -14,6 +14,8 @@ ASSETS = Path(__file__).with_name("web_assets")
 FILES = {
     "/": ("index.html", "text/html"),
     "/style.css": ("style.css", "text/css"),
+    "/inbox-mark.svg": ("inbox-mark.svg", "image/svg+xml"),
+    "/inbox-social.png": ("inbox-social.png", "image/png"),
     "/preferences.js": ("preferences.js", "text/javascript"),
     "/storage.js": ("storage.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),

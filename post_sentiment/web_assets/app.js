@@ -13,6 +13,17 @@ const margin = value => {
   return first - second;
 };
 const time = item => Date.parse(createdAt(item));
+const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+function displayDate(row) {
+  const date = createdAt(row);
+  if (!date || date.length === 10 || !Number.isFinite(time(row))) return date;
+  return dateFormat.format(new Date(time(row)));
+}
+function platformLabel(platform) {
+  const label = node('span', platform || 'Other', 'platform-label');
+  label.dataset.platform = (platform || 'Other').toLowerCase();
+  return label;
+}
 let toastTimer;
 function announce(message, success = false) {
   $('announcement').textContent = message;
@@ -25,7 +36,7 @@ function announce(message, success = false) {
 }
 let session, items = [], selected, pinned, current, storageAvailable = false;
 const compact = matchMedia("(max-width: 767px)");
-let pendingImport, validCount = 0, stagedImport, importVersion = 0, analysisVersion = 0, displayLimit = 100;
+let pendingImport, validCount = 0, stagedImport, importVersion = 0, analysisVersion = 0, pageIndex = 0;
 let filter = 'All posts';
 const statusText = row => disposition(row).replaceAll('_', ' ');
 const active = () => items.find(item => item.id === selected);
@@ -74,7 +85,7 @@ const filters = {
 for (const name of Object.keys(filters)) {
   const label = node('label');
   const input = Object.assign(document.createElement('input'), {type: 'radio', name: 'filter', value: name, checked: name === filter});
-  input.onchange = () => { filter = name; displayLimit = 100; renderQueue(); };
+  input.onchange = () => { filter = name; updateQueue(); };
   label.append(input, document.createTextNode(name));
   $('filters').append(label);
 }
@@ -97,7 +108,11 @@ function renderQueue() {
   matches.sort($('sort').value === 'newest' ? byDate : byPriority);
   $('result-count').textContent = matches.length + ' shown by filter';
   $('empty').hidden = items.length > 0;
-  const cards = matches.slice(0, displayLimit).map(row => {
+  const pageSize = 100;
+  const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
+  pageIndex = Math.min(pageIndex, pageCount - 1);
+  const start = pageIndex * pageSize;
+  const cards = matches.slice(start, start + pageSize).map(row => {
     const card = node('button', '', 'mention');
     card.type = 'button';
     card.dataset.id = row.id;
@@ -106,9 +121,10 @@ function renderQueue() {
     excerpt.title = row.text;
     const sentiment = node('span', row.prediction?.label || 'Abstained', 'sentiment badge');
     if (row.prediction) sentiment.dataset.tone = row.prediction.label;
-    card.append(node('strong', [row.platform, row.author, createdAt(row).slice(0, 10)].filter(Boolean).join(' · ') || 'Post'),
-      excerpt, sentiment,
-      node('span', `Negative ${percent(row.prediction?.model_scores.negative)} · Margin ${points(row.margin)}`, 'metadata'),
+    const byline = node('span', '', 'post-byline');
+    byline.append(platformLabel(row.platform), node('strong', row.author || 'Post'), node('time', displayDate(row)));
+    card.append(byline, excerpt, sentiment,
+      node('span', 'Negative ' + percent(row.prediction?.model_scores.negative) + ' · Margin ' + points(row.margin), 'metadata'),
       priorityText(row), node('span', statusText(row) + (row.source_label ? ' · ' + row.source_label : ''), 'metadata'));
     card.onclick = () => selectMention(row.id);
     return card;
@@ -120,15 +136,17 @@ function renderQueue() {
     empty.append(node('strong', 'No matching posts.'), node('p', 'Clear filters or search for a different term.'), clear);
     cards.push(empty);
   }
-  if (matches.length > displayLimit) {
-    const more = node('button', 'Show 100 more');
-    more.onclick = () => {
-      const previousLimit = displayLimit;
-      displayLimit += 100;
-      renderQueue();
-      $('rows').querySelectorAll('.mention')[previousLimit]?.focus();
-    };
-    cards.push(more);
+  if (pageCount > 1) {
+    const controls = node('div', '', 'queue-pages');
+    const previous = node('button', 'Previous 100');
+    const next = node('button', 'Next 100');
+    previous.disabled = !pageIndex;
+    next.disabled = pageIndex + 1 === pageCount;
+    for (const [button, offset] of [[previous, -1], [next, 1]]) {
+      button.onclick = () => { pageIndex += offset; renderQueue(); $('rows').querySelector('.mention')?.focus(); };
+    }
+    controls.append(previous, node('span', 'Page ' + (pageIndex + 1) + ' of ' + pageCount), next);
+    cards.push(controls);
   }
   $('rows').replaceChildren(...cards);
 }
@@ -184,7 +202,9 @@ function renderInspector(keepNote = false) {
   $('inspector').classList.toggle('open', Boolean(row));
   syncInspectorSheet();
   if (!row) return;
-  $('identity').textContent = [row.platform, row.author, createdAt(row), postId(row)].filter(Boolean).join(' · ');
+  $('identity').replaceChildren(platformLabel(row.platform),
+    node('span', ' · ' + [row.author, displayDate(row), postId(row)].filter(Boolean).join(' · ')));
+  $('identity').title = createdAt(row);
   $('original').textContent = row.text;
   const url = $('post-url');
   url.hidden = true;
@@ -194,8 +214,8 @@ function renderInspector(keepNote = false) {
     if (['http:', 'https:'].includes(original.protocol)) { url.href = original.href; url.hidden = false; }
   } catch { /* Optional source link. */ }
   if (!keepNote) {
-    $('note').value = row.note;
-    $('note-status').textContent = row.note ? 'Saved locally.' : 'Add a note to keep context with this decision.';
+    $('note').value = unsavedNotes.get(row.id) ?? row.note;
+    $('note-status').textContent = unsavedNotes.has(row.id) ? 'Unsaved note. Edit to retry.' : row.note ? 'Saved locally.' : 'Add a note to keep context with this decision.';
   }
   const evidence = [priorityText(row), node('p', row.features
     ? 'Prediction: ' + row.prediction.label + ' · Learned features present · Margin ' + points(row.margin)
@@ -236,8 +256,35 @@ $('close-inspector').onclick = async () => {
   renderQueue();
   ($('rows').querySelector('[data-id="' + id + '"]') || $('queue')).focus();
 };
-function updateQueue() { displayLimit = 100; renderQueue(); }
-$('search').oninput = updateQueue;
+const filterInputs = {q: 'search', platform: 'platform-filter', sentiment: 'sentiment-filter', status: 'review-filter', sort: 'sort'};
+function currentQuery() {
+  const params = new URLSearchParams();
+  for (const [key, id] of Object.entries(filterInputs)) {
+    const value = $(id).value;
+    if (value && value !== 'priority') params.set(key, value);
+  }
+  if (filter !== 'All posts') params.set('priority', filter);
+  const result = params.toString();
+  return result ? '?' + result : '';
+}
+function restoreQuery() {
+  const params = new URLSearchParams(location.search);
+  for (const [key, id] of Object.entries(filterInputs)) {
+    const input = $(id), value = params.get(key) || (key === 'sort' ? 'priority' : '');
+    if (!input.options || [...input.options].some(option => option.value === value && !option.disabled)) input.value = value;
+    else input.selectedIndex = 0;
+  }
+  const priority = params.get('priority');
+  filter = Object.hasOwn(filters, priority) ? priority : 'All posts';
+  for (const control of $('filters').querySelectorAll('input')) control.checked = control.value === filter;
+}
+function updateQueue() {
+  pageIndex = 0;
+  history.replaceState({}, '', location.pathname + currentQuery());
+  renderQueue();
+}
+let searchTimer;
+$('search').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(updateQueue, 200); };
 for (const id of ['sort', 'platform-filter', 'sentiment-filter', 'review-filter']) $(id).onchange = updateQueue;
 $('filters-toggle').onclick = () => {
   const open = $('filters-panel').classList.toggle('filters-open');
@@ -266,6 +313,12 @@ function setBusy(button, busy, label) {
   }
 }
 let noteWrite = 0;
+const unsavedNotes = new Map();
+window.addEventListener('beforeunload', event => {
+  if (!unsavedNotes.size) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
 async function saveReview(id, patch, message, noteVersion) {
   try {
     const updated = await patchRow(id, patch);
@@ -273,6 +326,7 @@ async function saveReview(id, patch, message, noteVersion) {
     const existing = items.find(row => row.id === id);
     if (existing) Object.assign(existing, updated);
     if ('status' in patch) await refreshRows();
+    if (noteVersion !== undefined && unsavedNotes.get(id) === patch.note) unsavedNotes.delete(id);
     if (noteVersion === noteWrite && selected === id) $('note-status').textContent = 'Saved locally.';
     if (noteVersion === undefined || noteVersion === noteWrite) announce(message, noteVersion === undefined);
   } catch {
@@ -290,6 +344,7 @@ for (const button of document.querySelectorAll('[data-review]')) {
 }
 $('note').oninput = () => {
   if (!active()) return;
+  unsavedNotes.set(selected, $('note').value);
   $('note-status').textContent = 'Saving note…';
   saveReview(selected, {note: $('note').value}, 'Reviewer note saved locally.', ++noteWrite);
 };
@@ -383,7 +438,7 @@ $('add-import').onclick = async () => {
     filter = 'All posts';
     $('filters').querySelector('input').checked = true;
     $('search').value = '';
-    displayLimit = 100;
+    pageIndex = 0;
     await refreshRows();
     $('import-dialog').close();
     $('queue').focus();
@@ -571,7 +626,7 @@ async function openBenchmark() {
 }
 $('inspect-benchmark').onclick = () => navigate('/benchmark');
 function updateLocation(path, push = true) {
-  if (push && location.pathname !== path) history.pushState({}, '', path);
+  if (push && location.pathname !== path) history.pushState({}, '', path + currentQuery());
   for (const link of document.querySelectorAll('.masthead nav a')) {
     if (link.pathname === location.pathname && (link.id !== 'inspect-nav' || location.pathname.startsWith('/post/'))) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -610,12 +665,18 @@ for (const [id, route] of [['compare-dialog','/compare'], ['benchmark-dialog','/
     if (!$(id).open && location.pathname === route) updateLocation(active() ? '/post/' + encodeURIComponent(postId(active())) : '/inbox');
   });
 }
-window.addEventListener('popstate', () => navigate(location.pathname, false));
+window.addEventListener('popstate', () => {
+  restoreQuery();
+  pageIndex = 0;
+  navigate(location.pathname, false);
+  renderQueue();
+});
 $('reset').onclick = async () => {
   if (!confirm('Clear the local inbox, review notes and comparison pin for this browser?')) return;
   try {
     await resetRows();
     selected = pinned = current = undefined;
+    unsavedNotes.clear();
     await refreshRows();
     navigate('/inbox');
     announce('Local review data cleared.');
@@ -653,6 +714,8 @@ async function loadDemo() {
     announce(error.message + ' Open Limitations to retry.');
   }
   $('loading').hidden = true;
+  renderSummary();
+  restoreQuery();
   render();
   if (location.pathname !== '/inbox') navigate(location.pathname, false);
   else updateLocation('/inbox', false);

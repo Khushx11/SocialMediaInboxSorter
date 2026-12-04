@@ -7,10 +7,15 @@ export const createdAt = row => row.created_at || row.timestamp || '';
 export const disposition = row => ({New: 'unreviewed', Reviewed: 'reviewed', 'Needs reply': 'needs_reply', 'No action': 'no_action'}[row.status] || row.status);
 const tier = {'Review first': 'high', Monitor: 'medium', 'Low priority': 'low'};
 
-const escape = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+function escape(value) {
+  const original = String(value ?? '');
+  const guarded = typeof value === 'string' && /^(?:[\s\uFEFF]*[=+@\-＝＋＠－]|[\t\r\n])/.test(original)
+    ? "'" + original : original;
+  return '"' + guarded.replaceAll('"', '""') + '"';
+}
 export function reviewCSV(rows) {
   const sorted = [...rows].sort((a, b) => postId(a) < postId(b) ? -1 : postId(a) > postId(b) ? 1 : 0);
-  return [columns.join(','), ...sorted.map(row => [
+  return '\uFEFF' + [columns.join(','), ...sorted.map(row => [
     postId(row), row.platform, row.author, row.text, createdAt(row), row.prediction?.label,
     row.prediction?.model_scores.negative, row.prediction?.model_scores.neutral, row.prediction?.model_scores.positive,
     row.margin, tier[row.tier], row.reason, disposition(row), row.note, row.reviewed_at, row.modelId,

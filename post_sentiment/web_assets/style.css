@@ -232,3 +232,34 @@ td { text-align: right; }
   .filters:not(.filters-open) { display: none; }
   .toast { right: 50%; translate: 50% 0; width: max-content; }
 }
+
+:root {
+  --platform-instagram: #ad2470; --platform-tiktok: #bd2148; --platform-x: #111;
+  --platform-facebook: #0b57a4; --platform-linkedin: #075ba8; --platform-youtube: #b00000;
+  --platform-reddit: #ad3600; --platform-snapchat: #6e6100; --platform-other: var(--muted);
+}
+:root[data-theme=dark] {
+  --platform-instagram: #f39bc9; --platform-tiktok: #ff9bb4; --platform-x: #eaeaf1;
+  --platform-facebook: #90bfff; --platform-linkedin: #8fc3ff; --platform-youtube: #ffaaaa;
+  --platform-reddit: #ffad89; --platform-snapchat: #e8d466;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --platform-instagram: #f39bc9; --platform-tiktok: #ff9bb4; --platform-x: #eaeaf1;
+    --platform-facebook: #90bfff; --platform-linkedin: #8fc3ff; --platform-youtube: #ffaaaa;
+    --platform-reddit: #ffad89; --platform-snapchat: #e8d466;
+  }
+}
+.post-byline { display:flex; flex-wrap:wrap; align-items:baseline; gap: 4px 10px; color:var(--ink); }
+.post-byline time { color:var(--muted); font-size:12px; font-weight:400; }
+.platform-label { display:inline-flex; align-items:center; gap:6px; width:fit-content; color:var(--platform-other); font:600 11px/16px system-ui, sans-serif; letter-spacing:.02em; }
+.platform-label::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.platform-label[data-platform=instagram] { color:var(--platform-instagram); border-bottom:2px solid transparent; border-image:var(--gradient-brand) 1; }
+.platform-label[data-platform=tiktok] { color:var(--platform-tiktok); }
+.platform-label[data-platform=x] { color:var(--platform-x); }
+.platform-label[data-platform=facebook] { color:var(--platform-facebook); }
+.platform-label[data-platform=linkedin] { color:var(--platform-linkedin); }
+.platform-label[data-platform=youtube] { color:var(--platform-youtube); }
+.platform-label[data-platform=reddit] { color:var(--platform-reddit); }
+.platform-label[data-platform=snapchat] { color:var(--platform-snapchat); }
+.queue-pages { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; padding:12px; }
