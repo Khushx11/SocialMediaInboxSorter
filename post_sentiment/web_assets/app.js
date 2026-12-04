@@ -1,8 +1,9 @@
+import {addRows, getView, onRowsChanged, patchRow, readRows, setView} from './storage.js';
+
 const $ = id => document.getElementById(id);
 const node = (tag, text = '', className = '') => Object.assign(document.createElement(tag), {textContent: text, className});
 const classes = ['negative', 'neutral', 'positive'];
 const tierOrder = ['Review first', 'Monitor', 'Low priority'];
-const storageKey = 'signaldesk-mentions-v1';
 const percent = value => value == null ? '—' : (value * 100).toFixed(2) + '%';
 const points = value => value == null ? '—' : (value * 100).toFixed(1) + ' pp';
 const margin = value => {
@@ -12,7 +13,7 @@ const margin = value => {
 };
 const time = item => Date.parse(item.timestamp);
 const announce = message => { $('announcement').textContent = message; };
-let session, items = [], selected, pinned, current, storageAvailable = true;
+let session, items = [], selected, pinned, current, storageAvailable = false;
 const compact = matchMedia("(max-width: 720px)");
 let pendingImport, stagedImport, importVersion = 0, analysisVersion = 0, displayLimit = 100;
 let filter = 'All mentions';
@@ -26,23 +27,26 @@ async function request(path, body) {
   if (!response.ok) throw new Error(payload.error || 'The local request failed.');
   return payload;
 }
-function persist() {
-  try { localStorage.setItem(storageKey, JSON.stringify({items, selected, pinned, modelId: session?.model_id})); }
-  catch {
-    storageAvailable = false;
-    announce('Browser storage is unavailable or full. Export this session before closing the page.');
-  }
+function writeFailure() {
+  announce('Browser storage could not save this change. The saved inbox is unchanged.');
 }
+async function saveView(key, value) {
+  try { await setView(key, value); }
+  catch { announce('Browser storage could not save this view.'); }
+}
+async function refreshRows() {
+  items = await readRows();
+  renderSummary();
+  renderQueue();
+  renderInspector(document.activeElement === $('note'));
+}
+onRowsChanged(() => refreshRows().catch(writeFailure));
 function open(id) {
   const dialog = $(id);
   if (!dialog.open) dialog.showModal();
 }
 for (const button of document.querySelectorAll('[data-close]')) {
   button.onclick = () => button.closest('dialog').close();
-}
-function saveMessage(message) {
-  persist();
-  if (storageAvailable) announce(message);
 }
 function balance(rows) {
   const counts = {negative: 0, neutral: 0, positive: 0, abstained: 0};
@@ -149,7 +153,7 @@ $('inspector').addEventListener('keydown', event => {
     controls[0].focus();
   }
 });
-function renderInspector() {
+function renderInspector(keepNote = false) {
   const row = active();
   $('inspector').hidden = !row;
   $('inspector').classList.toggle('open', Boolean(row));
@@ -157,7 +161,7 @@ function renderInspector() {
   if (!row) return;
   $('identity').textContent = [row.author, row.handle, row.timestamp, row.platform].filter(Boolean).join(' · ');
   $('original').textContent = row.text;
-  $('note').value = row.note;
+  if (!keepNote) $('note').value = row.note;
   const evidence = [priorityText(row), node('p', row.features
     ? 'Prediction: ' + row.prediction.label + ' · Learned features present · Margin ' + points(row.margin)
     : 'Prediction withheld · No recognised vocabulary.')];
@@ -180,36 +184,38 @@ function renderInspector() {
 function render() { renderSummary(); renderQueue(); renderInspector(); }
 function selectMention(id) {
   selected = id;
-  persist();
+  saveView('selected', id);
   renderQueue();
   renderInspector();
   $('inspector-title').focus({preventScroll: true});
 }
-$('close-inspector').onclick = () => {
+$('close-inspector').onclick = async () => {
   const id = selected;
+  await saveView('selected', undefined);
+  if (selected !== id) return;
   selected = undefined;
-  persist();
   renderInspector();
   renderQueue();
   ($('rows').querySelector('[data-id="' + id + '"]') || $('queue')).focus();
 };
 $('search').oninput = $('sort').onchange = () => { displayLimit = 100; renderQueue(); };
+async function saveReview(id, patch, message) {
+  try {
+    const updated = await patchRow(id, patch);
+    if (!updated) throw new Error('Missing mention.');
+    const existing = items.find(row => row.id === id);
+    if (existing) Object.assign(existing, updated);
+    if ('status' in patch) await refreshRows();
+    announce(message);
+  } catch { writeFailure(); }
+}
 for (const button of document.querySelectorAll('[data-review]')) {
   button.onclick = () => {
-    const row = active();
-    if (!row) return;
-    row.status = button.dataset.review;
-    renderSummary();
-    renderQueue();
-    renderInspector();
-    saveMessage('Mention marked ' + row.status.toLowerCase() + '.');
+    if (active()) saveReview(selected, {status: button.dataset.review}, 'Mention marked ' + button.dataset.review.toLowerCase() + '.');
   };
 }
 $('note').oninput = () => {
-  const row = active();
-  if (!row) return;
-  row.note = $('note').value;
-  saveMessage('Reviewer note saved locally.');
+  if (active()) saveReview(selected, {note: $('note').value}, 'Reviewer note saved locally.');
 };
 $('open-rule').onclick = () => open('rule-dialog');
 
@@ -254,48 +260,56 @@ $('score-import').onclick = async () => {
   try {
     const result = await request('/api/import', pendingImport);
     if (version !== importVersion) return;
-    stagedImport = result.mentions;
-    const c = balance(stagedImport);
+    if (!result.model_id) throw new Error('The scoring response is missing its checkpoint identifier.');
+    stagedImport = result;
+    const c = balance(stagedImport.mentions);
     $('class-preview').textContent = `Scored preview · ${c.negative} negative · ${c.neutral} neutral · ${c.positive} positive · ${c.abstained} abstained.`;
-    $('add-import').disabled = !session?.model_id || !stagedImport.length;
+    $('add-import').disabled = !storageAvailable || !stagedImport.mentions.length;
   } catch (error) {
     if (version !== importVersion) return;
     $('class-preview').textContent = error.message;
     $('score-import').disabled = false;
   }
 };
-$('add-import').onclick = () => {
-  if (!stagedImport || !session?.model_id) return;
-  const seen = new Set(items.map(row => row.text.trim()));
-  const additions = stagedImport.filter(row => !seen.has(row.text.trim())).map(row => ({
-    ...row, id: crypto.randomUUID(), status: 'New', note: '', modelId: session.model_id,
-    source: session.evaluation?.source || '',
-  }));
-  const duplicates = stagedImport.length - additions.length;
-  items.push(...additions);
-  stagedImport = undefined;
-  $('add-import').disabled = true;
-  filter = 'All mentions';
-  $('filters').querySelector('input').checked = true;
-  $('search').value = '';
-  displayLimit = 100;
-  render();
-  $('import-dialog').close();
-  $('queue').focus();
-  $('rows').classList.remove('importing');
-  if (additions.length) requestAnimationFrame(() => $('rows').classList.add('importing'));
-  saveMessage(`${additions.length} mentions imported · ${duplicates} already in the inbox.`);
+$('add-import').onclick = async () => {
+  if (!stagedImport || !storageAvailable) return;
+  const batch = stagedImport;
+  const version = importVersion;
+  $('add-import').disabled = $('file').disabled = true;
+  try {
+    const added = await addRows(batch.mentions.map(row => ({
+      ...row, id: crypto.randomUUID(), status: 'New', note: '', modelId: batch.model_id,
+      source: batch.benchmark_source || '',
+    })));
+    if (version === importVersion) stagedImport = undefined;
+    filter = 'All mentions';
+    $('filters').querySelector('input').checked = true;
+    $('search').value = '';
+    displayLimit = 100;
+    await refreshRows();
+    $('import-dialog').close();
+    $('queue').focus();
+    $('rows').classList.remove('importing');
+    if (added) requestAnimationFrame(() => $('rows').classList.add('importing'));
+    announce(`${added} mentions imported · ${batch.mentions.length - added} already in the inbox.`);
+  } catch {
+    $('class-preview').textContent = 'Browser storage could not commit this batch. The saved inbox was not overwritten.';
+    if (version === importVersion) $('add-import').disabled = false;
+  } finally { $('file').disabled = false; }
 };
 function csvCell(value, protect = false) {
   const text = String(value ?? '');
   const safe = protect && /^(?:\s*[=+@-]|[\t\r\n])/.test(text) ? "'" + text : text;
   return '"' + safe.replaceAll('"', '""') + '"';
 }
-$('export').onclick = () => {
+$('export').onclick = async () => {
+  let snapshot;
+  try { snapshot = await readRows(); }
+  catch { writeFailure(); return; }
   const header = ['mention_id','text','author','handle','timestamp','platform','url','predicted_label','positive_score','neutral_score',
     'negative_score','leading_margin','priority_tier','priority_reason','review_status','reviewer_note','model_identifier','benchmark_source','export_timestamp'];
   const now = new Date().toISOString();
-  const lines = items.map(row => [
+  const lines = snapshot.map(row => [
     row.id, row.text, row.author, row.handle, row.timestamp, row.platform, row.url, row.prediction?.label,
     row.prediction?.model_scores.positive, row.prediction?.model_scores.neutral, row.prediction?.model_scores.negative,
     row.margin, row.tier, row.reason, row.status, row.note, row.modelId, row.source, now,
@@ -303,10 +317,10 @@ $('export').onclick = () => {
   const url = URL.createObjectURL(new Blob([[header.join(','), ...lines].join('\r\n') + '\r\n'], {type: 'text/csv;charset=utf-8'}));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'signalsdesk-triage-' + now.slice(0, 10) + '.csv';
+  anchor.download = 'social-media-inbox-sorter-review.csv';
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  announce('Exported ' + items.length + ' mentions.');
+  announce('Exported ' + snapshot.length + ' mentions.');
 };
 function table(headers, rows) {
   const result = node('table'), head = node('thead'), body = node('tbody'), header = node('tr');
@@ -350,11 +364,11 @@ $('pin').onclick = () => {
   analysisVersion++;
   $('compare-text').value = '';
   $('compare-status').textContent = 'Pinned the selected mention.';
-  persist();
+  saveView('pinned', pinned);
   renderQueue();
   openCompare();
 };
-$('unpin').onclick = () => { pinned = undefined; persist(); renderQueue(); renderCompare(); };
+$('unpin').onclick = () => { pinned = undefined; saveView('pinned', undefined); renderQueue(); renderCompare(); };
 $('use-selected').onclick = () => {
   const row = active();
   if (!row) return;
@@ -373,7 +387,8 @@ $('compare-form').onsubmit = async event => {
   try {
     const prediction = await request('/api/predict', text);
     if (version !== analysisVersion) return;
-    current = {prediction, modelId: session?.model_id};
+    if (!prediction.model_id) throw new Error('The prediction response is missing its checkpoint identifier.');
+    current = {prediction, modelId: prediction.model_id};
     $('compare-status').textContent = 'Analysis complete.';
   } catch (error) {
     if (version !== analysisVersion) return;
@@ -430,18 +445,16 @@ async function openBenchmark() {
 $('open-benchmark').onclick = $('inspect-benchmark').onclick = openBenchmark;
 (async function start() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
-    items = Array.isArray(saved.items) ? saved.items : [];
-    selected = saved.selected;
-    pinned = saved.pinned;
-  } catch { storageAvailable = false; }
+    [items, selected, pinned] = await Promise.all([readRows(), getView('selected'), getView('pinned')]);
+    storageAvailable = true;
+    if (stagedImport?.mentions.length) $('add-import').disabled = false;
+  } catch { announce('Browser storage is unavailable. The inbox cannot save imports or reviews.'); }
   try {
     session = await request('/api/session');
     $('mode').textContent = session.mode;
-    if (stagedImport?.length) $('add-import').disabled = false;
-    modelChanged = items.some(row => row.modelId !== session.model_id);
-    if (modelChanged) announce('Some mentions were scored with an earlier checkpoint. Their original scores and identifiers are retained.');
-    $('add-import').disabled = !stagedImport?.length;
+    if (storageAvailable && items.some(row => row.modelId !== session.model_id)) {
+      announce('Some mentions were scored with an earlier checkpoint. Their original scores and identifiers are retained.');
+    }
   } catch (error) {
     $('mode').textContent = 'Model unavailable';
     announce(error.message);

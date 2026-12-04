@@ -11,6 +11,7 @@ ASSETS = Path(__file__).with_name("web_assets")
 FILES = {
     "/": ("index.html", "text/html"),
     "/style.css": ("style.css", "text/css"),
+    "/storage.js": ("storage.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
     "/twitter-bird.svg": ("twitter-bird.svg", "image/svg+xml"),
     "/mentions.csv": ("mentions.csv", "text/csv"),
@@ -113,11 +114,16 @@ def main():
     def predict_post(body):
         if len(body) > 1000:
             raise ValueError("Use at most 1,000 characters.")
-        return predict(classifier, body)
+        return {**predict(classifier, body), "model_id": state["model_id"]}
 
     def import_csv(body, *, preview):
         mentions, counts = read_mentions(body)
-        return {"counts": counts, "mentions": mentions[:5] if preview else score_mentions(classifier, mentions)}
+        if preview:
+            return {"counts": counts, "mentions": mentions[:5]}
+        return {
+            "counts": counts, "mentions": score_mentions(classifier, mentions),
+            "model_id": state["model_id"], "benchmark_source": (state.get("evaluation") or {}).get("source", ""),
+        }
 
     serve(args.port, "/api/predict", predict_post, 4096, state, import_csv)
 

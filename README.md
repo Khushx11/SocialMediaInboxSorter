@@ -1,12 +1,14 @@
-# SignalDesk
+# Social Media Inbox Sorter
 
-**Find the mentions that need a human response.**
+**See what needs a reply first.**
 
-SignalDesk turns a CSV of English social mentions into a local review queue. Inspect the sentiment evidence behind each priority tier, compare wording, record a review decision beside the original text and export a triage record.
+**Social Media Inbox Sorter** turns a CSV of social posts into a reviewed queue. It ranks posts using sentiment evidence, keeps the original text and scores together, and exports your review decisions and notes.
+
+This is a local review tool. It does not ingest live social data or post replies. Priority rules help order human review; their ability to identify urgent posts remains unverified.
 
 Project by Khush Bhavin Maru · Adelaide University (Australia) MAAIM. The desk grew out of the Twitter Sentiment Analysis benchmark.
 
-![SignalDesk showing the ranked mention inbox and selected mention evidence](docs/demo/signaldesk.png)
+![Social Media Inbox Sorter showing the ranked mention inbox and selected mention evidence](docs/demo/inbox-sorter.png)
 
 ## Run the desk
 
@@ -23,11 +25,11 @@ Open [127.0.0.1:8001](http://127.0.0.1:8001/) and choose **Preview example CSV**
 2. Choose **Score valid rows**, check predicted class counts and abstentions, then select **Add to inbox**.
 3. Filter or search the queue. Select a mention to inspect its text, class scores, leading margin and priority reason. Mark it **Reviewed**, **Needs reply** or **No action**, and add a note if needed.
 4. Pin a mention. Select another mention or type a draft in **Compare**, and inspect the score differences with both texts visible.
-5. Export the inbox. The CSV includes text, metadata, scores, reasons, review statuses, notes, model identifiers, benchmark sources where available and timestamps. Values that spreadsheets might interpret as formulas are escaped.
+5. Export `social-media-inbox-sorter-review.csv`. The CSV includes text, metadata, scores, reasons, review statuses, notes, model identifiers, benchmark sources where available and timestamps. Values that spreadsheets might interpret as formulas are escaped.
 
 A CSV needs a `text` column. Optional columns are `author`, `handle`, `timestamp`, `platform` and `url`. Each file may contain up to 5,000 data rows and 8 MB. Texts over 1,000 characters are skipped. Exact duplicate text is compared after trimming outer whitespace. The first accepted copy retains its metadata. Use ISO 8601 timestamps for **Newest** sorting. [Example CSV](post_sentiment/web_assets/mentions.csv)
 
-The browser profile stores the inbox, notes and pin locally. Use the same browser origin to reopen the session. Existing rows retain the identifier of the checkpoint that scored them.
+IndexedDB stores the inbox, notes and pin in the browser profile. Independent row edits from multiple tabs are saved separately. Existing browser sessions from the earlier interface migrate on first load. Use the same browser origin to reopen the session. Existing rows retain the identifier of the checkpoint that scored them.
 
 ## Priority and review
 

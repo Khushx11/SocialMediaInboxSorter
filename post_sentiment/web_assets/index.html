@@ -3,22 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SignalDesk · Social mention triage</title>
+  <title>Social Media Inbox Sorter</title>
+  <meta name="description" content="Import social posts, rank them by sentiment evidence, review what needs attention, and export a human-checked inbox.">
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="/twitter-bird.svg" type="image/svg+xml">
-  <script src="/app.js" defer></script>
+  <script src="/app.js" type="module"></script>
 </head>
 <body>
   <a class="skip" href="#queue">Skip to queue</a>
   <header class="masthead"><div class="shell mast-inner">
-    <a class="brand" href="#desk"><img src="/twitter-bird.svg" width="24" height="24" alt="">SignalDesk</a>
-    <nav aria-label="Workspace"><button id="open-import" class="primary">Import CSV</button><button id="open-compare">Compare</button><button id="open-benchmark">Benchmark</button></nav>
+    <a class="brand" href="#desk"><img src="/twitter-bird.svg" width="24" height="24" alt="">Social Media Inbox Sorter</a>
+    <nav aria-label="Workspace"><a href="#queue">Inbox Sorter</a><button id="open-import" class="primary">Import CSV</button><button id="open-compare">Compare</button><button id="open-benchmark">Benchmark</button></nav>
     <div class="badges"><span id="mode">Checking model…</span><span>Local only</span></div>
   </div></header>
   <main class="shell" id="desk">
     <section class="intro">
       <img class="bird-watermark" src="/twitter-bird.svg" alt="">
-      <h1>Find the mentions that need a human response.</h1>
+      <h1>See what needs a reply first.</h1>
       <dl class="summary">
         <div><dt>Mentions imported</dt><dd id="total">0</dd></div>
         <div><dt>Needs review</dt><dd id="needs">0</dd></div>
@@ -54,7 +55,7 @@
       </section>
     </div>
   </main>
-  <footer class="shell site-foot">SignalDesk by Khush Bhavin Maru · Local CSV review for English posts. The historical Twitter bird mark is adapted from Twitter’s open-source website. <a href="https://github.com/Khushx11/TwitterSentimentAnalysis">Project repository</a></footer>
+  <footer class="shell site-foot">Social Media Inbox Sorter by Khush Bhavin Maru · Local CSV review for English posts. The historical Twitter bird mark is adapted from Twitter’s open-source website. <a href="https://github.com/Khushx11/TwitterSentimentAnalysis">Project repository</a></footer>
 
   <dialog id="import-dialog" aria-labelledby="import-title">
     <div class="section-head"><h2 id="import-title">Import mentions</h2><button data-close>Close</button></div>
