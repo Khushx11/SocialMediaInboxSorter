@@ -9,3 +9,15 @@ Two human reviewers should independently assign negative, neutral or positive wi
 Report per-platform macro recall, macro-F1, per-class precision and recall, confusion matrices, abstention and eligible sample counts. Report uncertainty using clustered resampling by source post or thread where possible. Keep the pilot and stress cohorts separate from this gold slice. Do not infer priority or reply-need quality from sentiment labels.
 
 The independent annotations and adjudicated gold set are pending. The shipped examples are synthetic, and publisher labels used in the pilot do not supply this independent verification.
+
+## Prepare the blinded packet
+
+A study coordinator first verifies source permissions, English-language eligibility, topic and creator coverage, and near-duplicate groups. The candidate CSV must contain `platform, source_ref, source_revision, stratum, text`. Supply only the official test split for X and keep source labels out of this file. Use a fixed seed recorded before sampling. Run from the repository root with a new private output directory outside the checkout.
+
+```bash
+python research/benchmark/prepare_gold.py CANDIDATES.csv TWEETEVAL_SENTIMENT_DIR PRIVATE_OUTPUT_DIR --seed gold-v1 --breadth Reddit
+```
+
+The script verifies the official training and validation files, screens exact normalised text against them and removes repeated text and references within the candidate pool. It stops on a quota shortage. The default packet contains 725 items. The coordinator handles strata and near-duplicate screening upstream. Keep the source map private and give each reviewer only their own packet. Open annotation CSVs as plain text with spreadsheet conversion disabled.
+
+Enter `negative`, `neutral`, `positive` or `needs_adjudication` in `label`. Record a reason for adjudication and keep the reviewer identity and completion date on the private study register. A third reviewer receives the disputed items after both independent files are frozen. Retain a final decision or explicit exclusion per item. Independent reviewers, an adjudicator and a permission-cleared candidate pool are still required.

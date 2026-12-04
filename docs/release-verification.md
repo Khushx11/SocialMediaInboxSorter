@@ -18,3 +18,9 @@
 | Reset local review data | Names the inbox, notes and pin in the confirmation. | Cancel preserves data. Confirm clears the current local browser's saved review state. |
 
 The Chromium suite verifies the principal journeys, including picker, invalid file, deliberate scoring failure and retry, copying an ID, review and note reloads, checkpoint separation, deterministic Unicode CSV and virtual rendering above 1,000 rows. Workbook software and physical-device screen-reader testing are separate from these browser checks.
+
+## Spreadsheet import
+
+A synthetic CSV produced by the app exporter was converted to a native Google Sheet. Cell inspection confirmed all 16 columns, the checkpoint ID, ISO timestamp text, numeric scores, accents, emoji, embedded quotes and a multiline note. The formula-like author `=1+1` was stored as text. Default conversion changed post ID `00042` to numeric `42`. Use File → Import with conversion to numbers, dates and formulas disabled when exact identifiers matter. Class scores then also import as text.
+
+Microsoft Excel desktop is unavailable on the verification machine. Its CSV workflow remains unverified. The export dialog describes how to import IDs as text in both applications.
