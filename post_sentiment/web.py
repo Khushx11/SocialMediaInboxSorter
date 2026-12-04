@@ -1,8 +1,11 @@
 """Serve the local browser interface."""
 import argparse
 import json
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from .triage import read_mentions, score_mentions
 
 ASSETS = Path(__file__).with_name("web_assets")
 FILES = {
@@ -10,10 +13,12 @@ FILES = {
     "/style.css": ("style.css", "text/css"),
     "/app.js": ("app.js", "text/javascript"),
     "/twitter-bird.svg": ("twitter-bird.svg", "image/svg+xml"),
+    "/mentions.csv": ("mentions.csv", "text/csv"),
+    "/benchmark.json": ("benchmark.json", "application/json"),
     "/sample.csv": ("sample.csv", "text/csv"),
 }
 
-def serve(port, endpoint, process, limit, state=None):
+def serve(port, endpoint, process, limit, state=None, import_csv=None):
     class Handler(BaseHTTPRequestHandler):
         def send(self, status, kind, content):
             self.send_response(status)
@@ -39,7 +44,8 @@ def serve(port, endpoint, process, limit, state=None):
             self.send(200, kind, (ASSETS / name).read_bytes())
 
         def do_POST(self):
-            if self.path != endpoint:
+            importing = import_csv is not None and self.path in {"/api/preview", "/api/import"}
+            if self.path != endpoint and not importing:
                 self.send_error(404)
                 return
             origin = self.headers.get("Origin")
@@ -48,11 +54,16 @@ def serve(port, endpoint, process, limit, state=None):
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= limit:
+                if not 0 < length <= (8_000_000 if importing else limit):
                     self.send_json(413, {"error": "Request exceeds the input limit or is empty."})
                     return
                 body = self.rfile.read(length).decode("utf-8-sig")
-                self.send_json(200, process(body))
+                if importing:
+                    self.send_json(200, import_csv(body, preview=self.path == "/api/preview"))
+                else:
+                    self.send_json(200, process(body))
+            except UnicodeDecodeError:
+                self.send_json(400, {"error": "Save the CSV as UTF-8 and try again."})
             except (ValueError, OverflowError) as error:
                 self.send_json(400, {"error": str(error)})
 
@@ -80,16 +91,20 @@ def main():
         bundle = load_bundle(args.model)
         classifier = bundle["classifier"]
         evaluation = bundle.get("evaluation")
-        state = {"mode": "Local model"}
+        state = {"mode": "Local checkpoint", "checkpoint": args.model.name}
+        with args.model.open("rb") as model_file:
+            state["model_id"] = hashlib.sha256(model_file.read()).hexdigest()
         if evaluation:
             state["evaluation"] = evaluation
             if evaluation.get("dataset") == "TweetEval sentiment":
-                state["mode"] = "TweetEval linear model"
+                state["mode"] = "TweetEval checkpoint"
     else:
         train_x, test_x, train_y, test_y = split(*load(ASSETS / "sample.csv"), seed=42)
         classifier, baseline = train(train_x, train_y)
         state = {
             "mode": "Synthetic demo",
+            "checkpoint": "Bundled synthetic demo",
+            "model_id": "synthetic-" + hashlib.sha256((ASSETS / "sample.csv").read_bytes()).hexdigest(),
             "held_out": len(test_y),
             "model_f1": score(test_y, classifier.predict(test_x))["macro_f1"],
             "baseline_f1": score(test_y, baseline.predict(np.zeros((len(test_y), 1))))["macro_f1"],
@@ -100,7 +115,11 @@ def main():
             raise ValueError("Use at most 1,000 characters.")
         return predict(classifier, body)
 
-    serve(args.port, "/api/predict", predict_post, 4096, state)
+    def import_csv(body, *, preview):
+        mentions, counts = read_mentions(body)
+        return {"counts": counts, "mentions": mentions[:5] if preview else score_mentions(classifier, mentions)}
+
+    serve(args.port, "/api/predict", predict_post, 4096, state, import_csv)
 
 if __name__ == "__main__":
     main()
