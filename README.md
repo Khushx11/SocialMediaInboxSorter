@@ -1,68 +1,83 @@
-# Twitter Sentiment Analysis
+# SignalDesk
 
-A reproducible Python experiment for classifying English tweets as negative, neutral or positive. It compares a TF-IDF logistic regression model against a linear SVM and a majority-class baseline on the same official test split.
+**Find the mentions that need a human response.**
 
+SignalDesk turns a CSV of English social mentions into a local review queue. Inspect the sentiment evidence behind each priority tier, compare wording, record a review decision beside the original text and export a triage record.
 
-## Compare the three sentiment classifiers
+Project by Khush Bhavin Maru · Adelaide University (Australia) MAAIM. The desk grew out of the Twitter Sentiment Analysis benchmark.
 
-![TweetEval test macro recall by classifier, on a common zero-to-100-percent scale](docs/readme-benchmark.svg)
+![SignalDesk showing the ranked mention inbox and selected mention evidence](docs/demo/signaldesk.png)
 
-Logistic regression leads the linear SVM by 1.29 percentage points on 12,284 official test posts. The two linear models use the same word and character features. The browser demo serves logistic regression.
+## Run the desk
 
-## Interview demo and measured benchmark
-
-Pin the first TweetEval prediction and compare it with a sarcastic reply. The example thread is fictional.
-
-[Watch the 17-second captioned walkthrough](https://raw.githubusercontent.com/Khushx11/TwitterSentimentAnalysis/main/docs/demo/walkthrough.mp4)
-
-[![TweetEval model comparing a literal compliment and a sarcastic complaint beside the example thread](docs/demo/preview.png)](https://raw.githubusercontent.com/Khushx11/TwitterSentimentAnalysis/main/docs/demo/walkthrough.mp4)
-
-Install the package, get the publisher’s fixed splits, then train and launch the browser interface.
-
-```sh
+```bash
 python -m pip install .
+python -m post_sentiment.web
+```
+
+Open [127.0.0.1:8001](http://127.0.0.1:8001/) and choose **Preview example CSV**. The default **Synthetic demo** uses a small fictional training set to exercise the workflow. Its scores are separate from the published benchmark.
+
+## Review a batch
+
+1. Choose **Import CSV** and select a UTF-8 file. Check the first five valid rows and counts of skipped blank, duplicate and over-length posts.
+2. Choose **Score valid rows**, check predicted class counts and abstentions, then select **Add to inbox**.
+3. Filter or search the queue. Select a mention to inspect its text, class scores, leading margin and priority reason. Mark it **Reviewed**, **Needs reply** or **No action**, and add a note if needed.
+4. Pin a mention. Select another mention or type a draft in **Compare**, and inspect the score differences with both texts visible.
+5. Export the inbox. The CSV includes text, metadata, scores, reasons, review statuses, notes, model identifiers, benchmark sources where available and timestamps. Values that spreadsheets might interpret as formulas are escaped.
+
+A CSV needs a `text` column. Optional columns are `author`, `handle`, `timestamp`, `platform` and `url`. Each file may contain up to 5,000 data rows and 8 MB. Texts over 1,000 characters are skipped. Exact duplicate text is compared after trimming outer whitespace. The first accepted copy retains its metadata. Use ISO 8601 timestamps for **Newest** sorting. [Example CSV](post_sentiment/web_assets/mentions.csv)
+
+The browser profile stores the inbox, notes and pin locally. Use the same browser origin to reopen the session. Existing rows retain the identifier of the checkpoint that scored them.
+
+## Priority and review
+
+The leading margin is the difference between the two highest class scores. Priority uses uncalibrated model outputs and a vocabulary check.
+
+| Tier | Rule |
+| --- | --- |
+| Review first | Negative leads and either its score is at least 60% or its margin is at most 15 points. Mentions with no recognised vocabulary also enter this tier for human review. |
+| Monitor | After the first check, negative leads, negative reaches 25%, or the margin is at most 15 points. |
+| Low priority | Positive or neutral leads and the mention passes the preceding checks. |
+
+The default sort uses tier, then negative score, then smaller leading margin. Priority helps order review. Its ability to predict urgency or the need for a reply has not been measured.
+
+## Benchmark and checkpoint provenance
+
+The published experiment used the same word and character TF-IDF features for both linear models. Features were fitted on 45,615 training posts. Regularisation was selected on 2,000 validation posts. The locked models were compared on 12,284 historical TweetEval test posts.
+
+| Model | Macro recall | Macro-F1 | Accuracy |
+| --- | ---: | ---: | ---: |
+| Logistic regression | 62.23% | 60.85% | 60.96% |
+| Linear SVM | 60.94% | 59.95% | 60.31% |
+| Majority baseline | 33.33% | 21.72% | 48.33% |
+
+Macro recall gives each class equal weight. The test split contained 5,937 neutral posts, of which logistic regression classified 1,799 as negative. The [published results](docs/tweeteval-results.json) include per-class recall, confusion matrices and input hashes. The overlap audit found zero exact normalised training-text matches in validation or test. Paraphrase, topic, author and temporal overlap remain possible.
+
+The Benchmark drawer separates the **loaded checkpoint** from the **committed report**. One locally evaluated checkpoint shows **62.27%** macro recall while the committed report shows **62.23%**. The cause of the difference remains unverified. A checkpoint without an attached evaluation shows that state explicitly. The [earlier walkthrough](docs/demo/walkthrough.mp4) shows the previous single-tweet interface.
+
+### Train and use the TweetEval checkpoint
+
+```bash
 git -c core.autocrlf=false clone https://github.com/cardiffnlp/tweeteval.git data/tweeteval
 git -C data/tweeteval checkout 4fbd22cd78421f05b1ecdb4fc5725bc7a7bd8f66
 python -m post_sentiment.benchmark data/tweeteval/datasets/sentiment --output runs/tweeteval
 python -m post_sentiment.web --model runs/tweeteval/model.joblib
 ```
 
-Open http://127.0.0.1:8001. Paste an English tweet or load a post from the fictional release thread. Select **Analyse tweet** to see the predicted label and all three model scores. Pin a result and analyse a second post to compare the scores. Open **Benchmark** to inspect the attached evaluation and per-class errors. The app processes text locally. Starting without `--model` uses the synthetic smoke test.
+The runner verifies all six split files against pinned hashes. Check the [TweetEval source and terms](https://github.com/cardiffnlp/tweeteval) before downloading or reusing posts. Load only trusted, locally created joblib checkpoints.
 
-The linear model achieved **62.23% macro recall**, **60.85% macro-F1** and **60.96% accuracy** on 12,284 official test posts. The same-split linear SVM achieved **60.94% macro recall** and the majority baseline achieved **33.33%**. Both linear models use identical features and tune regularisation separately on validation data. The live dashboard runs logistic regression. The benchmark verifies all six source files against the pinned SHA-256 hashes before fitting. We fit word and character features on the official training set, select regularisation on the validation split and score the locked model on the test split. Macro recall is the benchmark’s primary sentiment metric. The audit found zero exact normalised training-text matches in validation or test. This does not rule out paraphrases, similar topics, or temporal overlap. [Measured results and input hashes](docs/tweeteval-results.json)
+For a separate labelled CSV experiment, use `post-sentiment train examples/labelled_posts.csv --output runs/demo`. The training CSV uses `text,label` and requires at least five distinct examples per class.
 
-The benchmark evaluates an English short-post classifier and its scores are uncalibrated. Live inference abstains when the input produces no features from the training vocabulary. Treat it as a lightweight baseline on this historical dataset. The benchmark uses TweetEval by Barbieri, Camacho-Collados, Neves and Espinosa-Anke (2020) and the underlying SemEval sentiment task. See upstream terms before downloading or reusing any posts. The project repository includes aggregate measurements. [TweetEval sources and terms](https://github.com/cardiffnlp/tweeteval/tree/4fbd22cd78421f05b1ecdb4fc5725bc7a7bd8f66)
+## Boundaries and checks
 
-The TweetEval benchmark scores every official test row. All 12,284 test rows activated at least one word or character feature in this run. The dashboard reports that count when it is present in the trained model’s evaluation record.
+The loopback server processes imported posts locally. The workflow covers CSV intake and review, with no live ingestion or reply publishing. The classifier outputs three English sentiment labels. Sarcasm has no separate class. Performance on current platforms, other languages and author- or time-held-out samples remains unverified.
 
-## Run it locally
-
-Requires Python 3.10 or later.
-
-```sh
-python -m pip install .
-post-sentiment train examples/labelled_posts.csv --output runs/demo
-post-sentiment predict runs/demo/model.joblib "The support team was helpful"
+```bash
 python -m unittest discover -s tests -v
+python tests/browser_smoke.py
+python tests/browser_smoke.py runs/tweeteval/model.joblib
 ```
 
-The demo uses 30 hand-written synthetic posts. It exercises training, evaluation and model reload. Eight held-out examples are too few to estimate real-world performance.
+The browser checks use Playwright and Chromium. They cover CSV preview, ranking, search, review persistence, comparison, benchmark provenance, export and the mobile inspector.
 
-## Trace a prediction
-
-| Stage | Where to look |
-| --- | --- |
-| Read labelled posts and prepare train/test data | [Dataset loading](post_sentiment/data.py) and [splitting](post_sentiment/split.py) |
-| Represent text and fit classifiers | [Features](post_sentiment/features.py) and [models](post_sentiment/models.py) |
-| Compare models on the frozen test set | [Benchmark runner](post_sentiment/benchmark.py) and [metrics](post_sentiment/metrics.py) |
-| Run a prediction in the browser | [Local web app](post_sentiment/web.py) and [inference](post_sentiment/inference.py) |
-
-## Use another dataset
-
-Supply a UTF-8 CSV with `text,label` columns and at least five distinct examples per class. The pipeline masks links and mentions, collapses exact normalised duplicates and rejects conflicts. It makes a seeded stratified split before fitting word and character TF-IDF. The output records macro-F1, accuracy, confusion matrices, class supports and the input file's SHA-256. Use a fresh output directory for each run.
-
-Collect posts under terms that allow your intended use. For a realistic benchmark, split by author, conversation or time where that metadata exists. Exact deduplication does not catch paraphrases, repeated topics or shared authors. Sarcasm, domain shifts and annotator disagreement can reduce accuracy. Prediction scores are model outputs and have not been calibrated. Load only model artefacts you created locally because joblib loads executable Python objects.
-
-Khush Bhavin Maru · Adelaide University (Australia) MAAIM portfolio.
-
-The background uses the historical [Twitter bird mark](https://blog.x.com/official/en_us/a/2012/taking-flight-twitterbird.html), adapted from [Twitter’s open-source website](https://github.com/twitter/opensource-website/blob/2887311216d99cd0e38b16e564bcdbea3797eb63/static/assets/twitter-logo.svg). Twitter branding belongs to its owner.
+The historical Twitter bird mark is adapted from Twitter’s open-source website. Twitter branding belongs to its owner.

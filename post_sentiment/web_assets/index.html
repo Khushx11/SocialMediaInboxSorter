@@ -1,86 +1,91 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Twitter Sentiment Analysis</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
-</head><body>
-<a class="skip" href="#post">Skip to composer</a>
-<header class="masthead">
-  <div class="shell mast-inner">
-    <a href="#inference" class="brand"><span aria-hidden="true">𝕏</span> Twitter Sentiment Analysis</a>
-    <nav aria-label="Sections"><a href="#inference">Analyse</a><a href="#evaluation">Benchmark</a></nav>
-  </div>
-</header>
-<main class="shell" id="inference">
-<div class="introduction">
-  <img class="bird-watermark" src="/twitter-bird.svg" alt="" width="248" height="204">
-  <div><h1>Twitter Sentiment Analysis</h1><p>Compare how the model reads an English post, a reply, or a change in wording.</p></div>
-  <span class="tag" id="mode">Loading model…</span>
-</div>
-<div class="desk">
-    <section class="panel composer" aria-labelledby="compose-title">
-      <div class="section-head"><h2 id="compose-title">Compose a post</h2></div>
-      <form id="predict">
-        <div class="meta"><label for="post">Tweet text</label><small id="count">0 / 1,000</small></div>
-        <textarea id="post" maxlength="1000" required placeholder="What’s happening?" aria-describedby="composer-note"></textarea>
-        <div class="actions"><p id="composer-note" class="muted">Analysed locally. Nothing is published.</p><button class="primary">Analyse tweet</button></div>
-        <p id="status" class="status" role="status"></p>
-      </form>
-  <section class="panel output" aria-labelledby="result-title">
-    <h2 id="result-title">Sentiment breakdown</h2>
-    <div class="comparison-layout">
-    <div class="current">
-    <div id="empty">
-      <p class="muted">Analyse a post to see its predicted sentiment and compare the three model scores.</p>
-      <ul class="key"><li class="positive">Positive</li><li class="neutral">Neutral</li><li class="negative">Negative</li></ul>
-    </div>
-    <div id="result" hidden>
-      <blockquote id="analysed-post"></blockquote>
-      <div class="prediction"><div><span class="muted">Predicted sentiment</span><p class="hero-label" id="label"></p></div>
-        <button type="button" id="pin">Pin for comparison</button>
-      </div>
-      <div id="scores"></div>
-      <p id="score-gap" class="foot"></p>
-      <p class="foot">Scores are uncalibrated. Sarcasm and missing conversation context can change the meaning.</p>
-    </div>
-    </div>
-    <section id="comparison" aria-labelledby="comparison-title" hidden>
-      <div class="section-head"><h3 id="comparison-title">Pinned result</h3><button type="button" id="unpin">Remove pin</button></div>
-      <blockquote id="pinned-post"></blockquote>
-      <p id="pinned-label"></p>
-      <div id="pinned-scores"></div>
-      <p class="foot" id="compare-note" role="status"></p>
-      <p id="score-change" class="score-change" hidden></p>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SignalDesk · Social mention triage</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/twitter-bird.svg" type="image/svg+xml">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#queue">Skip to queue</a>
+  <header class="masthead"><div class="shell mast-inner">
+    <a class="brand" href="#desk"><img src="/twitter-bird.svg" width="24" height="24" alt="">SignalDesk</a>
+    <nav aria-label="Workspace"><button id="open-import" class="primary">Import CSV</button><button id="open-compare">Compare</button><button id="open-benchmark">Benchmark</button></nav>
+    <div class="badges"><span id="mode">Checking model…</span><span>Local only</span></div>
+  </div></header>
+  <main class="shell" id="desk">
+    <section class="intro">
+      <img class="bird-watermark" src="/twitter-bird.svg" alt="">
+      <h1>Find the mentions that need a human response.</h1>
+      <dl class="summary">
+        <div><dt>Mentions imported</dt><dd id="total">0</dd></div>
+        <div><dt>Needs review</dt><dd id="needs">0</dd></div>
+        <div><dt>Negative share</dt><dd id="negative">—</dd></div>
+        <div><dt>No features</dt><dd id="abstained">0</dd></div>
+      </dl>
     </section>
+    <p id="announcement" class="notice" role="status" aria-live="polite"></p>
+    <div class="desk">
+      <aside class="filters" aria-labelledby="filters-title">
+        <h2 id="filters-title">Filters</h2>
+        <label for="search">Search text or handle</label><input id="search" type="search">
+        <fieldset id="filters"><legend>Show mentions</legend></fieldset>
+        <button id="open-rule">Priority rule</button>
+      </aside>
+      <section class="queue" aria-labelledby="queue-title" id="queue" tabindex="-1">
+        <div class="section-head"><h2 id="queue-title">Triage inbox</h2><button id="export" disabled>Export CSV</button></div>
+        <p class="muted">Priority is a triage signal, not a calibrated risk score.</p>
+        <div class="section-head"><span id="result-count" class="mono"></span>
+          <label for="sort">Sort <select id="sort"><option value="priority">Priority</option><option value="newest" disabled>Newest</option></select></label></div>
+        <div id="empty" class="empty"><p>Import a CSV to start triage.</p><button id="example">Preview example CSV</button></div>
+        <div id="rows"></div>
+      </section>
+      <section id="inspector" class="inspector" aria-labelledby="inspector-title" hidden>
+        <div class="section-head"><h2 id="inspector-title" tabindex="-1">Mention inspector</h2><button id="close-inspector">Close</button></div>
+        <p id="identity" class="muted"></p><blockquote id="original"></blockquote>
+        <div id="evidence"></div>
+        <fieldset id="review-controls"><legend>Review disposition</legend>
+          <button data-review="Reviewed">Mark reviewed</button><button data-review="Needs reply">Needs reply</button><button data-review="No action">No action</button>
+        </fieldset>
+        <label for="note">Reviewer note</label><textarea id="note" maxlength="2000" rows="3"></textarea>
+        <div class="actions"><button id="pin">Pin for comparison</button><button id="inspect-benchmark">Open benchmark</button></div>
+      </section>
     </div>
-  </section>
-  </section>
-    <section class="panel feed" id="examples" aria-labelledby="feed-title">
-      <div class="feed-head"><h2 id="feed-title">Example thread</h2><p class="muted">A fictional release thread. Try the praise and the sarcastic reply, then compare their scores.</p></div>
-      <div class="conversation">
-      <article class="post positive">
-        <span class="avatar" aria-hidden="true">+</span><div><div class="byline"><strong>Release notes</strong><span>@sample_release</span></div>
-        <p>The rollout went smoothly and the support team was excellent.</p>
-        <footer><span class="tone">Positive example</span><button type="button" data-example>Use post <span aria-hidden="true">↗</span></button></footer></div>
-      </article>
-      <article class="post reply neutral">
-        <span class="avatar" aria-hidden="true">•</span><div><div class="byline"><strong>Schedule desk</strong><span>@sample_schedule</span></div>
-        <p>The update went live at 9 am. The release notes are in the app.</p>
-        <footer><span class="tone">Neutral example</span><button type="button" data-example>Use post <span aria-hidden="true">↗</span></button></footer></div>
-      </article>
-      <article class="post reply negative">
-        <span class="avatar" aria-hidden="true">−</span><div><div class="byline"><strong>App feedback</strong><span>@sample_feedback</span></div>
-        <p>Great, the update crashed again. Exactly what I needed this morning.</p>
-        <footer><span class="tone">Sarcastic complaint</span><button type="button" data-example>Use post <span aria-hidden="true">↗</span></button></footer></div>
-      </article>
-      </div>
-    </section>
-</div>
-<section id="evaluation" class="evaluation">
-<div class="section-head"><div><p class="eyebrow">BENCHMARK</p><h2>Model evaluation</h2></div><a id="dataset-link" class="button" hidden>View TweetEval ↗</a></div>
-<p id="session" class="muted"></p><div class="metrics" id="metrics" hidden></div>
-<div id="diagnostics" class="diagnostics" hidden>
-<div><h3>Confusion matrix</h3><p class="foot">Rows are actual classes. Shading shows the share within each row.</p><div class="scroll" tabindex="0" role="region" aria-label="Confusion matrix table"><table id="matrix"></table></div></div>
-<div class="protocol"><h3>Evaluation protocol</h3><dl id="protocol"></dl></div>
-</div></section>
-</main>
-<footer class="site-foot"><div class="shell">Khush Bhavin Maru · <a href="https://github.com/Khushx11/twitter-sentiment-analysis">Project repository</a></div></footer>
-</body></html>
+  </main>
+  <footer class="shell site-foot">SignalDesk by Khush Bhavin Maru · Local CSV review for English posts. The historical Twitter bird mark is adapted from Twitter’s open-source website. <a href="https://github.com/Khushx11/TwitterSentimentAnalysis">Project repository</a></footer>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <div class="section-head"><h2 id="import-title">Import mentions</h2><button data-close>Close</button></div>
+    <p>Choose a UTF-8 CSV with a <code>text</code> column. Up to 5,000 rows and 8 MB per file.</p>
+    <input id="file" aria-label="Mention CSV file" type="file" accept=".csv,text/csv">
+    <p id="import-status" role="status"></p><ol id="preview"></ol>
+    <p id="class-preview" hidden></p>
+    <div class="actions"><button id="score-import" class="primary" disabled>Score valid rows</button><button id="add-import" disabled>Add to inbox</button></div>
+  </dialog>
+  <dialog id="compare-dialog" aria-labelledby="compare-title">
+    <div class="section-head"><h2 id="compare-title">Compare lab</h2><button data-close>Close</button></div>
+    <p>Compare model behaviour for two texts. Urgency requires human judgement.</p>
+    <div class="compare-grid"><div><h3>Pinned mention</h3><blockquote id="pinned-text"></blockquote><p id="pinned-label"></p><button id="unpin" disabled>Remove pin</button></div>
+      <div><h3>Current text</h3><form id="compare-form"><label for="compare-text">Second mention or draft</label>
+        <textarea id="compare-text" required maxlength="1000" rows="4"></textarea>
+        <button id="use-selected" type="button">Use selected mention</button><button id="compare-submit" class="primary">Analyse text</button>
+      </form><p id="compare-status" role="status"></p></div></div>
+    <div id="compare-results" class="scroll" tabindex="0" aria-label="Comparison results"></div>
+  </dialog>
+  <dialog id="benchmark-dialog" aria-labelledby="benchmark-title">
+    <div class="section-head"><h2 id="benchmark-title">Benchmark</h2><button data-close>Close</button></div>
+    <div id="benchmark-content" aria-live="polite"></div>
+    <p>TweetEval is historical. Sarcasm has no separate label. Performance on current platforms, other languages and author- or time-held-out samples remains unverified.</p>
+  </dialog>
+  <dialog id="rule-dialog" aria-labelledby="rule-title">
+    <div class="section-head"><h2 id="rule-title">Priority rule</h2><button data-close>Close</button></div>
+    <p>The leading margin is the difference between the two highest class scores.</p>
+    <ul><li><strong>Review first:</strong> Negative leads with a score of at least 60% or a margin of at most 15 points. Posts with no recognised vocabulary also go here for human review.</li>
+      <li><strong>Monitor:</strong> Otherwise, negative leads, the negative score reaches 25%, or the margin is at most 15 points.</li>
+      <li><strong>Low priority:</strong> Positive or neutral leads and the scores pass the preceding checks.</li></ul>
+    <p>These thresholds use uncalibrated scores. A person decides whether the mention needs a reply.</p>
+  </dialog>
+</body>
+</html>
