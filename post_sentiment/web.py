@@ -5,7 +5,10 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .triage import read_mentions, score_mentions
+from .ingest import read_posts
+from .triage import score_mentions
+from urllib.parse import urlsplit
+from .priority import priority
 
 ASSETS = Path(__file__).with_name("web_assets")
 FILES = {
@@ -13,8 +16,9 @@ FILES = {
     "/style.css": ("style.css", "text/css"),
     "/storage.js": ("storage.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
-    "/twitter-bird.svg": ("twitter-bird.svg", "image/svg+xml"),
-    "/mentions.csv": ("mentions.csv", "text/csv"),
+    "/model-card.md": ("model-card.md", "text/plain"),
+    "/posts.csv": ("posts.csv", "text/csv"),
+    "/export.js": ("export.js", "text/javascript"),
     "/benchmark.json": ("benchmark.json", "application/json"),
     "/sample.csv": ("sample.csv", "text/csv"),
 }
@@ -35,6 +39,17 @@ def serve(port, endpoint, process, limit, state=None, import_csv=None):
             self.send(status, "application/json", json.dumps(value, allow_nan=False).encode())
 
         def do_GET(self):
+            path = urlsplit(self.path).path
+            if path == "/":
+                self.send_response(302)
+                self.send_header("Location", "/inbox")
+                self.end_headers()
+                return
+            if path in {"/inbox", "/compare", "/export", "/benchmark", "/limitations"} or (
+                path.startswith("/post/") and len(path.split("/")) == 3
+            ):
+                self.send(200, "text/html", (ASSETS / "index.html").read_bytes())
+                return
             if self.path == "/api/session" and state is not None:
                 self.send_json(200, state)
                 return
@@ -45,7 +60,8 @@ def serve(port, endpoint, process, limit, state=None, import_csv=None):
             self.send(200, kind, (ASSETS / name).read_bytes())
 
         def do_POST(self):
-            importing = import_csv is not None and self.path in {"/api/preview", "/api/import"}
+            path = urlsplit(self.path)
+            importing = import_csv is not None and path.path in {"/api/preview", "/api/import"}
             if self.path != endpoint and not importing:
                 self.send_error(404)
                 return
@@ -60,7 +76,7 @@ def serve(port, endpoint, process, limit, state=None, import_csv=None):
                     return
                 body = self.rfile.read(length).decode("utf-8-sig")
                 if importing:
-                    self.send_json(200, import_csv(body, preview=self.path == "/api/preview"))
+                    self.send_json(200, import_csv(body, preview=path.path == "/api/preview", strict=path.query == "strict=1"))
                 else:
                     self.send_json(200, process(body))
             except UnicodeDecodeError:
@@ -114,14 +130,16 @@ def main():
     def predict_post(body):
         if len(body) > 1000:
             raise ValueError("Use at most 1,000 characters.")
-        return {**predict(classifier, body), "model_id": state["model_id"]}
+        prediction = predict(classifier, body)
+        return {**prediction, "leading_margin": priority(prediction)["margin"], "model_id": state["model_id"]}
 
-    def import_csv(body, *, preview):
-        mentions, counts = read_mentions(body)
+    def import_csv(body, *, preview, strict=False):
+        posts, errors, total = read_posts(body, strict=strict)
+        response = {"detected": total, "valid": len(posts), "errors": errors}
         if preview:
-            return {"counts": counts, "mentions": mentions[:5]}
+            return {**response, "posts": posts[:5]}
         return {
-            "counts": counts, "mentions": score_mentions(classifier, mentions),
+            **response, "posts": score_mentions(classifier, posts),
             "model_id": state["model_id"], "benchmark_source": (state.get("evaluation") or {}).get("source", ""),
         }
 

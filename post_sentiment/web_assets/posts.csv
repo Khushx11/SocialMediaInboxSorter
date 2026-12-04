@@ -1,0 +1,6 @@
+post_id,platform,author,text,created_at,source_label
+demo-001,Instagram,Avery,"The order arrived damaged and I still haven't heard back from support.",2026-12-04T09:10:00+10:30,Synthetic demo
+demo-002,LinkedIn,Release desk,"The rollout went smoothly and the support team was excellent.",2026-12-04T09:20:00+10:30,Synthetic demo
+demo-003,Facebook,Schedule desk,"The update went live at 9 am. The release notes are in the app.",2026-12-04T09:30:00+10:30,Synthetic demo
+demo-004,TikTok,Jordan,"Great, the update crashed again. Exactly what I needed this morning.",2026-12-04T09:40:00+10:30,Synthetic demo
+demo-005,Reddit,Casey,🫠,2026-12-04T10:00:00+10:30,Synthetic demo

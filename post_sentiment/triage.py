@@ -4,6 +4,7 @@ from io import StringIO
 
 from .inference import has_model_features, score_features
 from .text import normalise
+from .priority import priority
 
 FIELDS = ("text", "author", "handle", "timestamp", "platform", "url")
 MAX_ROWS = 5000
@@ -39,22 +40,6 @@ def read_mentions(body):
     except csv.Error as error:
         raise ValueError(f"Invalid CSV near line {reader.line_num}. Check quotes and separators.") from error
     return mentions, counts
-
-
-def priority(prediction):
-    if prediction is None:
-        return {"tier": "Review first", "reason": "No vocabulary", "margin": None}
-    scores = prediction["model_scores"]
-    first, second = sorted(scores.values(), reverse=True)[:2]
-    margin = first - second
-    negative = scores["negative"]
-    if prediction["label"] == "negative" and (negative >= .60 or margin <= .15):
-        tier, reason = "Review first", "Strong negative" if negative >= .60 else "Close call"
-    elif prediction["label"] == "negative" or negative >= .25 or margin <= .15:
-        tier, reason = "Monitor", "Close call" if margin <= .15 else "Negative signal"
-    else:
-        tier, reason = "Low priority", "High neutral" if prediction["label"] == "neutral" else "Positive leads"
-    return {"tier": tier, "reason": reason, "margin": margin}
 
 
 def score_mentions(classifier, mentions):

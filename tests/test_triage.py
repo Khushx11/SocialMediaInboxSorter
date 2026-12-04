@@ -50,3 +50,20 @@ class TriageTests(unittest.TestCase):
         root = Path(__file__).parents[1]
         self.assertEqual((root / "post_sentiment/web_assets/benchmark.json").read_bytes(),
                          (root / "docs/tweeteval-results.json").read_bytes())
+
+    def test_new_schema_reports_rows_and_supports_strict_mode(self):
+        from post_sentiment.ingest import read_posts
+
+        raw = ('post_id,platform,author,text,created_at\n'
+               '001,instagram,A,"  Original, as written  ",2026-12-04\n'
+               '002,Reddit,B,Second,2026-13-01\n'
+               '003,YouTube,C,,2026-12-04\n'
+               '001,TikTok,D,Repeat,2026-12-04\n'
+               '004,Other,E,Valid again,2026-12-04T09:00:00Z\n')
+        posts, errors, total = read_posts(raw)
+        self.assertEqual(total, 5)
+        self.assertEqual([row["post_id"] for row in posts], ["001", "004"])
+        self.assertEqual(posts[0]["text"], "  Original, as written  ")
+        self.assertEqual(posts[0]["platform"], "Instagram")
+        self.assertEqual([issue["row"] for issue in errors], [3, 4, 5])
+        self.assertEqual(read_posts(raw, strict=True)[0], [])

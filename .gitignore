@@ -10,3 +10,8 @@ dist/
 runs/
 data/
 .DS_Store
+
+!data/
+data/*
+!data/demo/
+!data/fixtures/
