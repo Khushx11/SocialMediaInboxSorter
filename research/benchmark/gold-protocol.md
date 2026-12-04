@@ -1,6 +1,6 @@
 # Cross-platform gold slice
 
-Target 600 items, with 200 English posts each from Instagram, YouTube and Reddit. Freeze the approved source revisions and define the intended sentiment target before sampling. Confirm source terms and consent for any private material. Store source text and annotator files locally. Publish aggregate metrics and a manifest of sources, revisions and hashes when terms allow.
+Target 700–750 English items. Sample 200 from the official X test set, 200 TikTok comments from CSMV, 200 permission-cleared Instagram comments and 100–150 YouTube or Reddit comments. Report the X sample as a re-annotation audit of the existing test split. Freeze the approved source revisions and define the intended sentiment target before sampling. Confirm source terms and consent for any private material. Store source text and annotator files locally. Publish aggregate metrics and a manifest of sources, revisions and hashes when terms allow.
 
 Sample across topics and creators, and keep at most one near-identical group. Compare normalised text against the training and validation partitions and retain an exclusion log. Record item ID, platform, source reference, snapshot hash, sampling stratum and annotation date.
 

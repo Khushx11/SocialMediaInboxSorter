@@ -8,8 +8,10 @@ The [committed in-domain result](in-domain.json) uses the official TweetEval par
 | Airline complaints · US Airline Sentiment | 14,248 / 14,248 | 68.47% | 63.30% |
 | Instagram · publisher human-category pilot | 28 / 27 | 59.52% | 54.39% |
 | YouTube · publisher-label stress slice | 100 / 97 | 53.45% | 51.18% |
+| TikTok · CSMV induced-opinion test | 21,114 / 21,072 | 49.27% | 44.75% |
+| Facebook · English Universal Joy polarity proxy (two reference classes) | 581 / 581 | 50.87% | 60.71% |
 
-The [aggregate transfer record](transfer.json) contains source sizes, exclusions, SHA-256 hashes, per-class precision and recall, confusion matrices and the checkpoint hash. The Instagram pilot had one abstention. The YouTube stress slice had three. The other cohorts had full vocabulary coverage. The script excluded any exact normalised matches to the official training or validation files and collapsed within-cohort identical texts. Conflicting duplicate labels were dropped. This does not establish author independence or exclude paraphrases.
+The [aggregate transfer record](transfer.json) contains source sizes, exclusions, SHA-256 hashes, per-class precision and recall, confusion matrices and the checkpoint hash. The Instagram pilot had one abstention. The YouTube stress slice had three. CSMV had 42 abstentions. The remaining cohorts had full vocabulary coverage. The script excluded any exact normalised matches to the official training or validation files and collapsed within-cohort identical texts. Conflicting duplicate labels were dropped. This does not establish author independence or exclude paraphrases.
 
 For Reddit, use the GoEmotions official test TSV. Map the emotions listed in the evaluator to polarity. Keep an example only if all its labels map to a single polarity. Unmapped and mixed-valence examples are excluded. The result depends on this mapping and sample selection. US Airline Sentiment uses its provided three sentiment labels and measures a customer-service domain change on the same original platform.
 
@@ -17,13 +19,19 @@ For Instagram, use only the publisher's 56-row test file and select its 28 rows 
 
 For YouTube, use rows 0–99 from the English comment dataset's displayed train split. This fixed first-page slice was used only for evaluation with the existing checkpoint. Label-generation details and annotation agreement remain unverified. The result measures agreement with the supplied labels on that slice and is sensitive to ordering and topic composition.
 
+For TikTok, join the publisher's official 21,454 test IDs to the annotated comments and use its `opinion_label`. The checkpoint only sees the comment text. CSMV annotates sentiment induced by a video and the author's task includes video context. This makes the result a transfer diagnostic, with no new independent annotation and no general TikTok performance claim.
+
+For Facebook, filter the released Universal Joy test shard to English. Map joy to positive and anger, fear and sadness to negative. Drop anticipation rather than treating it as neutral. This produces a two-reference-class proxy. Predictions still use all three classes, so a neutral prediction counts as an error. Macro recall and macro-F1 average negative and positive only. The confusion matrix retains neutral predictions. The result measures proxy-label agreement and should not be compared directly with the three-reference-class cohorts.
+
 - [GoEmotions paper](https://aclanthology.org/2020.acl-main.372/) and [publisher data](https://github.com/google-research/google-research/tree/master/goemotions).
 - [CrowdFlower US Airline Sentiment](https://www.kaggle.com/datasets/crowdflower/twitter-airline-sentiment).
 - [TweetEval](https://github.com/cardiffnlp/tweeteval).
+- [TikTok CSMV publisher release and split](https://github.com/IEIT-AGI/MSA-CRVI/tree/99d14240254b1381dde0b9c56add140381f65117/CSMV/Comments_Anno).
+- [Universal Joy publication](https://aclanthology.org/2021.wassa-1.7/), [publisher release and CC BY 4.0 notice](https://github.com/sotlampr/universal-joy), and [test parquet shard](https://huggingface.co/datasets/tasksource/universal-joy/resolve/refs%2Fconvert%2Fparquet/default/test/0000.parquet).
 - [Instagram pilot source, pinned test file](https://huggingface.co/datasets/pgurazada1/instagram-comments-sentiment/blob/a6b5d2b30a6497edd4d2fa02e7920f769af3c5e2/test.csv).
 - [YouTube stress source](https://huggingface.co/datasets/Arshia82sbn/youtube-sentiment-dataset) and [fixed dataset-viewer page](https://datasets-server.huggingface.co/rows?dataset=Arshia82sbn%2Fyoutube-sentiment-dataset&config=default&split=train&offset=0&length=100).
 
-Place the GoEmotions `test.tsv` and `emotions.txt` in an input directory as `go-test.tsv` and `emotions.txt`. Place the unmodified Kaggle archive there as `airline.zip`, the pinned Instagram file as `instagram-test.csv` and the linked YouTube viewer response as `youtube-slice.json`. Verify the exact input hashes against the result record because the YouTube viewer can change. Use the pinned TweetEval sentiment directory and a trusted checkpoint whose hash matches the result record. The following command runs the evaluation from the repository root.
+Place the GoEmotions `test.tsv` and `emotions.txt` in an input directory as `go-test.tsv` and `emotions.txt`. Place the unmodified Kaggle archive there as `airline.zip`, the pinned Instagram file as `instagram-test.csv` and the linked YouTube viewer response as `youtube-slice.json`. Save the CSMV publisher's `test_set.json` as `tiktok-test.json` and its `lable_data_dict.json.zip` as `tiktok-labels.zip`. Save the Universal Joy test shard as `facebook-universal-joy.parquet` and install `pyarrow` in the evaluation environment. Verify the exact input hashes against the result record because the YouTube viewer can change. Use the pinned TweetEval sentiment directory and a trusted checkpoint whose hash matches the result record. The following command runs the evaluation from the repository root.
 
 ```bash
 PYTHONPATH=. python research/benchmark/evaluate_transfer.py \
@@ -31,8 +39,10 @@ PYTHONPATH=. python research/benchmark/evaluate_transfer.py \
   /path/to/external-inputs /tmp/transfer.json
 ```
 
-Only aggregate metrics are committed. Sentiment140 augmentation and the additional SemEval test were outside this frozen-checkpoint run. A permission-cleared human-adjudicated YouTube set and a 600-post gold slice across Reddit, YouTube and Instagram remain pending. The pilot results above apply only to the named cohorts. No results are claimed for independent gold, TikTok or Yelp.
+Only aggregate metrics are committed. Sentiment140 augmentation and the additional SemEval test were outside this frozen-checkpoint run. A permission-cleared human-adjudicated YouTube set and a 700–750-post cross-platform audit slice remain pending. The pilot results above apply only to the named cohorts. No results are claimed for independent gold, LinkedIn, Snapchat or Yelp.
 
 [SenTube](https://aclanthology.org/L14-1188/) is a candidate for a separately reported YouTube test. Its annotations distinguish video sentiment from product sentiment. A future evaluation must declare the target and treatment of mixed labels before scoring.
 
 [Gold-slice annotation protocol](gold-protocol.md)
+
+[Platform dataset coverage and scope](platform-coverage.md)

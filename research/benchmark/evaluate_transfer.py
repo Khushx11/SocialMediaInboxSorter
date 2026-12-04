@@ -52,7 +52,30 @@ def youtube_rows(directory):
         yield row["CommentText"], row["Sentiment"].strip().lower()
 
 
-def evaluate(classifier, source, reference):
+def tiktok_rows(directory):
+    with ZipFile(directory / "tiktok-labels.zip") as archive:
+        name, = [name for name in archive.namelist() if Path(name).name == "lable_data_dict.json"]
+        comments = json.loads(archive.read(name))
+    test_ids = json.loads((directory / "tiktok-test.json").read_text(encoding="utf-8"))
+    if len(test_ids) != len(set(test_ids)):
+        raise ValueError("The published TikTok test split contains duplicate identifiers.")
+    for identifier in test_ids:
+        row = comments[identifier]
+        yield row["comment"], row["opinion_label"]
+
+
+def facebook_rows(directory):
+    import pyarrow.parquet as parquet
+
+    source = parquet.read_table(directory / "facebook-universal-joy.parquet",
+                                columns=["text", "emotion", "language"])
+    polarity = {"joy": "positive", "sadness": "negative", "anger": "negative", "fear": "negative"}
+    for row in source.to_pylist():
+        if row["language"] == "en":
+            yield row["text"], polarity.get(row["emotion"])
+
+
+def evaluate(classifier, source, reference, *, macro_labels=tuple(MAPPING)):
     counts = Counter()
     grouped = defaultdict(list)
     for text, label in source:
@@ -84,7 +107,9 @@ def evaluate(classifier, source, reference):
                 predicted.append(item["prediction"]["label"])
     counts["scored"] = len(actual)
     metrics = score(actual, predicted)
-    metrics["macro_recall"] = sum(item["recall"] for item in metrics["class_metrics"].values()) / len(MAPPING)
+    for metric, name in (("recall", "macro_recall"), ("f1-score", "macro_f1")):
+        metrics[name] = sum(metrics["class_metrics"][label][metric] for label in macro_labels) / len(macro_labels)
+    metrics["macro_labels"] = list(macro_labels)
     return {"counts": dict(counts), "scored_metrics": metrics}
 
 
@@ -96,7 +121,7 @@ def main():
     bundle = load_bundle(args.model)
     reference = {normalise(text) for name in ("train", "val")
                  for text in read_verified(args.tweeteval, f"{name}_text.txt")[0]}
-    paths = [args.inputs / name for name in ("go-test.tsv", "emotions.txt", "airline.zip", "instagram-test.csv", "youtube-slice.json")]
+    paths = [args.inputs / name for name in ("go-test.tsv", "emotions.txt", "airline.zip", "instagram-test.csv", "youtube-slice.json", "tiktok-test.json", "tiktok-labels.zip", "facebook-universal-joy.parquet")]
 
     def sha(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -107,6 +132,10 @@ def main():
         "reddit_goemotions_mapped": evaluate(bundle["classifier"], reddit_rows(args.inputs), reference),
         "airline_complaints": evaluate(bundle["classifier"], airline_rows(args.inputs), reference),
         "instagram_human_category_pilot": evaluate(bundle["classifier"], instagram_rows(args.inputs), reference),
+        "facebook_universal_joy_polarity_proxy": evaluate(
+            bundle["classifier"], facebook_rows(args.inputs), reference, macro_labels=("negative", "positive"),
+        ),
+        "tiktok_csmv_opinion_transfer": evaluate(bundle["classifier"], tiktok_rows(args.inputs), reference),
         "youtube_publisher_label_stress": evaluate(bundle["classifier"], youtube_rows(args.inputs), reference),
     }
     args.output.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")

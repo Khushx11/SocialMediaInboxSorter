@@ -5,7 +5,10 @@
     "emotions.txt": "45c3ef86782d2a4d7fedcd6d8c111aa0d0e94720689bd164fac94fefb4495a89",
     "airline.zip": "c0dbee48cac32110a607430dc5c1941a1728383adef20a893ded91adbbba2de2",
     "instagram-test.csv": "3652c374b0a12757e074036bc5da34c44db66e62eedcc81d07a99ab9c50ee7d3",
-    "youtube-slice.json": "5b2ef068cb00955cb365ed23bb3a962f23a54cd629f417d1b1d0246b585fceeb"
+    "youtube-slice.json": "5b2ef068cb00955cb365ed23bb3a962f23a54cd629f417d1b1d0246b585fceeb",
+    "tiktok-test.json": "995ca43a9a26893b575244ae991fbba0e5d19a10dd2ff070fdeb00d31be9d2ff",
+    "tiktok-labels.zip": "1533318195176588482593fc7671cc01a93c2be216702dc25d5f29c02ef6419f",
+    "facebook-universal-joy.parquet": "ad50f3b886636c05c12cbe5895f66528490189bac9063afb45ddfe9bc63f0c75"
   },
   "reddit_goemotions_mapped": {
     "counts": {
@@ -55,7 +58,12 @@
           "support": 1858.0
         }
       },
-      "macro_recall": 0.6034304799653935
+      "macro_recall": 0.6034304799653935,
+      "macro_labels": [
+        "positive",
+        "negative",
+        "neutral"
+      ]
     }
   },
   "airline_complaints": {
@@ -67,7 +75,7 @@
       "scored": 14248
     },
     "scored_metrics": {
-      "macro_f1": 0.6329783190814937,
+      "macro_f1": 0.6329783190814938,
       "accuracy": 0.6730769230769231,
       "confusion_matrix": [
         [
@@ -106,7 +114,12 @@
           "support": 2215.0
         }
       },
-      "macro_recall": 0.6846690802737517
+      "macro_recall": 0.6846690802737517,
+      "macro_labels": [
+        "positive",
+        "negative",
+        "neutral"
+      ]
     }
   },
   "instagram_human_category_pilot": {
@@ -157,7 +170,124 @@
           "support": 6.0
         }
       },
-      "macro_recall": 0.5952380952380952
+      "macro_recall": 0.5952380952380952,
+      "macro_labels": [
+        "positive",
+        "negative",
+        "neutral"
+      ]
+    }
+  },
+  "facebook_universal_joy_polarity_proxy": {
+    "counts": {
+      "source_rows": 981,
+      "unmapped_or_empty": 400,
+      "duplicate_rows_removed": 0,
+      "eligible": 581,
+      "scored": 581
+    },
+    "scored_metrics": {
+      "macro_f1": 0.6071397902811835,
+      "accuracy": 0.5335628227194492,
+      "confusion_matrix": [
+        [
+          85,
+          47,
+          65
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          29,
+          130,
+          225
+        ]
+      ],
+      "class_metrics": {
+        "negative": {
+          "precision": 0.7456140350877193,
+          "recall": 0.43147208121827413,
+          "f1-score": 0.5466237942122186,
+          "support": 197.0
+        },
+        "neutral": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "positive": {
+          "precision": 0.7758620689655172,
+          "recall": 0.5859375,
+          "f1-score": 0.6676557863501483,
+          "support": 384.0
+        }
+      },
+      "macro_recall": 0.5087047906091371,
+      "macro_labels": [
+        "negative",
+        "positive"
+      ]
+    }
+  },
+  "tiktok_csmv_opinion_transfer": {
+    "counts": {
+      "source_rows": 21454,
+      "duplicate_rows_removed": 175,
+      "conflicting_duplicate_rows": 165,
+      "eligible": 21114,
+      "abstained": 42,
+      "scored": 21072
+    },
+    "scored_metrics": {
+      "macro_f1": 0.4475151237894246,
+      "accuracy": 0.4761294608959757,
+      "confusion_matrix": [
+        [
+          1327,
+          695,
+          398
+        ],
+        [
+          3233,
+          3779,
+          1903
+        ],
+        [
+          2120,
+          2690,
+          4927
+        ]
+      ],
+      "class_metrics": {
+        "negative": {
+          "precision": 0.19865269461077845,
+          "recall": 0.5483471074380165,
+          "f1-score": 0.2916483516483516,
+          "support": 2420.0
+        },
+        "neutral": {
+          "precision": 0.52749860413177,
+          "recall": 0.42389231632080765,
+          "f1-score": 0.47005410784252755,
+          "support": 8915.0
+        },
+        "positive": {
+          "precision": 0.6816546762589928,
+          "recall": 0.5060080106809078,
+          "f1-score": 0.5808429118773947,
+          "support": 9737.0
+        }
+      },
+      "macro_recall": 0.492749144813244,
+      "macro_labels": [
+        "positive",
+        "negative",
+        "neutral"
+      ]
     }
   },
   "youtube_publisher_label_stress": {
@@ -208,7 +338,12 @@
           "support": 34.0
         }
       },
-      "macro_recall": 0.5344952795933188
+      "macro_recall": 0.5344952795933188,
+      "macro_labels": [
+        "positive",
+        "negative",
+        "neutral"
+      ]
     }
   }
 }

@@ -19,13 +19,13 @@ python -m post_sentiment.web
 
 Choose **System**, **Light** or **Dark** in the top bar and **Comfortable** or **Compact** in Filters. Preferences are saved locally. [Dark inbox preview](docs/screenshots/inbox-dark.png).
 
-Open [127.0.0.1:8001](http://127.0.0.1:8001/). A new browser profile starts with fictional examples from Instagram, LinkedIn, Facebook, TikTok and Reddit. The bundled smoke-test scorer lets you try the workflow offline. To use the evaluated model, start the same server with `--model /path/to/model.joblib` and a trusted checkpoint.
+Open [127.0.0.1:8001](http://127.0.0.1:8001/). A new browser profile starts with fictional examples from Instagram, LinkedIn, Facebook, TikTok, Reddit, X, YouTube and Snapchat. The bundled smoke-test scorer lets you try the workflow offline. To use the evaluated model, start the same server with `--model /path/to/model.joblib` and a trusted checkpoint.
 
 ## Review workflow
 
 1. Open **Import posts**. Browse a file or preview the synthetic example CSV. Check validation counts and row-specific explanations. In strict mode, a row error blocks the entire batch.
 2. Choose **Score valid rows**, inspect the class and review-order distributions, then add the batch.
-3. Search by text or author and combine platform, sentiment, priority and review filters. Sort by priority then newest, or by newest across all priorities.
+3. Search by text or author and combine platform, sentiment, priority and review filters. Sort by priority then newest, or by newest across all priorities. Search and filters survive a reload through the local URL. Large queues render 100 rows per page.
 4. Open the post inspector. The original text remains visible while you record a disposition and note. Notes autosave and review decisions are committed locally.
 5. Open **Compare** to select two posts or edit a draft. Same-checkpoint comparisons show label, margin and score differences.
 6. Open **Export** to download the full inbox or reviewed posts only.
@@ -51,12 +51,12 @@ Class scores are uncalibrated. Priority rules order review and have not been ver
 
 ## Input and export
 
-Input columns are `post_id, platform, author, text, created_at`. Optional columns are `url, language, source_label`. Use unique post IDs and UTF-8 text. `created_at` accepts an ISO 8601 date or timestamp with timezone. Platform values are Instagram, X, TikTok, Facebook, LinkedIn, YouTube, Reddit and Other. Maximum per batch is 5,000 data rows and 8 MB. Posts may contain up to 1,000 characters. An existing post ID retains its saved text and reviews. [Synthetic example CSV](data/demo/posts.csv)
+Input columns are `post_id, platform, author, text, created_at`. Optional columns are `url, language, source_label`. Use unique post IDs and UTF-8 text. `created_at` accepts an ISO 8601 date or timestamp with timezone. Platform values are Instagram, X, TikTok, Facebook, LinkedIn, YouTube, Reddit, Snapchat and Other. Maximum per batch is 5,000 data rows and 8 MB. Posts may contain up to 1,000 characters. An existing post ID retains its saved text and reviews. [Synthetic example CSV](data/demo/posts.csv)
 
-The `social-media-inbox-sorter-review.csv` export contains `post_id, platform, author, text, created_at, sentiment_label, score_negative, score_neutral, score_positive, leading_margin, priority, priority_reasons, review_status, notes, reviewed_at, checkpoint_id`. It preserves original text and orders records by post ID. Import columns as text in spreadsheet software. Existing records from earlier versions retain their stored identifiers and use their earlier timestamp when available.
+The `social-media-inbox-sorter-review.csv` export contains `post_id, platform, author, text, created_at, sentiment_label, score_negative, score_neutral, score_positive, leading_margin, priority, priority_reasons, review_status, notes, reviewed_at, checkpoint_id`. The UTF-8 export includes a BOM and orders records by post ID. It prefixes spreadsheet-formula-like strings with an apostrophe. The inbox retains the original text. Existing records from earlier versions retain their stored identifiers and use their earlier timestamp when available.
 
 ## Research appendix
 
-The optional **Benchmark** view distinguishes the loaded checkpoint from the committed evaluation. The current evaluated checkpoint reports **62.27%** TweetEval macro recall. The committed report records **62.23%**. The **0.04 percentage-point** difference has an unverified cause. The classifier was reused without retraining for the product rebuild. External evaluation results are separated by dataset. The Instagram pilot and YouTube publisher-label stress slice are small, limited checks. Independent cross-platform validation remains open.
+The optional **Benchmark** view distinguishes the loaded checkpoint from the committed evaluation. The current evaluated checkpoint reports **62.27%** TweetEval macro recall. The committed report records **62.23%**. The **0.04 percentage-point** difference has an unverified cause. The classifier was reused without retraining for the product rebuild. External evaluation results are separated by dataset. Instagram and YouTube checks use limited publisher-labelled cohorts. TikTok and Facebook use different label targets, documented alongside the metrics. Independent cross-platform validation remains open.
 
 [Benchmark screenshot](docs/screenshots/benchmark.png) · [Model card](research/model_card.md) · [Benchmark, dataset provenance and reproduction](research/benchmark/README.md)
