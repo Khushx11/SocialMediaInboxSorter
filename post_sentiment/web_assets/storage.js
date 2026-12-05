@@ -17,14 +17,14 @@ const database = () => connection ??= new Promise((resolve, reject) => {
   open.onsuccess = () => resolve(open.result);
   open.onerror = () => reject(open.error);
 });
-async function transact(name, mode, action) {
+async function transact(names, mode, action) {
   const db = await database();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(name, mode);
+    const transaction = db.transaction(names, mode);
     let result;
     transaction.oncomplete = () => resolve(result);
     transaction.onabort = () => reject(transaction.error || new Error('Browser storage transaction failed.'));
-    action(transaction.objectStore(name), value => { result = value; });
+    action(transaction.objectStore(Array.isArray(names) ? names[0] : names), value => { result = value; }, transaction);
   });
 }
 export const readRows = () => transact('mentions', 'readonly', (store, done) => {
@@ -70,10 +70,33 @@ export async function patchRow(id, patch) {
 }
 export const onRowsChanged = listener => { updates.onmessage = listener; };
 
-export async function resetRows(exampleId) {
-  if (exampleId) await setView(exampleId, true);
-  await setView('selected', undefined);
-  await setView('pinned', undefined);
-  await transact('mentions', 'readwrite', store => store.clear());
+export async function seedExample(exampleId, rows) {
+  const inserted = await transact(['mentions', 'view'], 'readwrite', (store, done, transaction) => {
+    const view = transaction.objectStore('view');
+    view.get('example-reset').onsuccess = reset => {
+      if (reset.target.result) return;
+      view.get(exampleId).onsuccess = loaded => {
+        if (loaded.target.result) return;
+        store.count().onsuccess = count => {
+          if (!count.target.result) {
+            for (const row of rows) store.add(row);
+            done(rows.length);
+          }
+          view.put(true, exampleId);
+        };
+      };
+    };
+  });
+  if (inserted) updates.postMessage('mentions');
+}
+
+export async function resetRows() {
+  await transact(['mentions', 'view'], 'readwrite', (store, _done, transaction) => {
+    const view = transaction.objectStore('view');
+    view.put(true, 'example-reset');
+    view.delete('selected');
+    view.delete('pinned');
+    store.clear();
+  });
   updates.postMessage('mentions');
 }

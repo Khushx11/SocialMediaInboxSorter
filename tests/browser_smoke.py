@@ -271,6 +271,26 @@ def verify(browser, address, model):
         assert not errors, errors
         check_design_system(context, address)
 
+    race_context = browser.new_context()
+    delayed = race_context.new_page()
+    pending = []
+    delayed.route("**/api/import", lambda route: pending.append(route), times=1)
+    delayed.goto(address)
+    reset = race_context.new_page()
+    reset.goto(address)
+    expect(reset.locator("#total")).to_have_text("8")
+    assert pending, "The first tab must have an outstanding automatic preview request."
+    reset.goto(address + "limitations")
+    reset.once("dialog", lambda dialog: dialog.accept())
+    reset.locator("#reset").click()
+    expect(reset.locator("#total")).to_have_text("0")
+    pending[0].continue_()
+    expect(delayed.locator("#loading")).to_be_hidden()
+    expect(delayed.locator("#total")).to_have_text("0")
+    reset.reload()
+    expect(reset.locator("#total")).to_have_text("0")
+    race_context.close()
+
     page = browser.new_page()
     page.goto(address)
     expect(page.locator("#total")).to_have_text("8")

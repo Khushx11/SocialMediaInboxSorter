@@ -1,5 +1,5 @@
 import {columns, createdAt, disposition, postId, reviewed, reviewCSV, reviewRecords, scoringCSV} from './export.js';
-import {addRows, getView, onRowsChanged, patchRow, readRows, resetRows, setView} from './storage.js';
+import {addRows, getView, onRowsChanged, patchRow, readRows, resetRows, seedExample, setView} from './storage.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, text = '', className = '') => Object.assign(document.createElement(tag), {textContent: text, className});
@@ -879,7 +879,7 @@ window.addEventListener('popstate', () => {
 $('reset').onclick = async () => {
   if (!confirm('Clear the local inbox, review notes and comparison pin for this browser?')) return;
   try {
-    await resetRows(session.example_id);
+    await resetRows();
     selected = pinned = current = undefined;
     unsavedNotes.clear();
     failedReviews.clear();
@@ -890,18 +890,20 @@ $('reset').onclick = async () => {
 };
 $('retry').onclick = () => location.reload();
 async function loadDemo() {
-  if (await getView(session.example_id || 'demo-loaded')) return;
-  if (!items.length) {
-    const response = await fetch('/posts.csv');
-    if (!response.ok) throw new Error('Could not load the example CSV.');
-    const result = await request('/api/import', await response.blob());
-    await addRows(result.posts.map(row => ({
-      ...row, id: crypto.randomUUID(), status: 'unreviewed', note: '', reviewed_at: null,
-      modelId: result.model_id, source: result.benchmark_source || '',
-    })));
-    items = await readRows();
+  const exampleId = session.example_id;
+  if (await getView('example-reset') || await getView(exampleId)) return;
+  if (items.length) {
+    await seedExample(exampleId, []);
+    return;
   }
-  await setView(session.example_id || 'demo-loaded', true);
+  const response = await fetch('/posts.csv');
+  if (!response.ok) throw new Error('Could not load the example CSV.');
+  const result = await request('/api/import', await response.blob());
+  await seedExample(exampleId, result.posts.map(row => ({
+    ...row, id: crypto.randomUUID(), status: 'unreviewed', note: '', reviewed_at: null,
+    modelId: result.model_id, source: result.benchmark_source || '',
+  })));
+  items = await readRows();
 }
 (async function start() {
   try {
