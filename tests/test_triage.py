@@ -1,3 +1,4 @@
+import json
 import unittest
 from pathlib import Path
 
@@ -48,8 +49,18 @@ class TriageTests(unittest.TestCase):
 
     def test_bundled_benchmark_matches_committed_record(self):
         root = Path(__file__).parents[1]
-        self.assertEqual((root / "post_sentiment/web_assets/benchmark.json").read_bytes(),
-                         (root / "docs/tweeteval-results.json").read_bytes())
+        bundled = json.loads((root / "post_sentiment/web_assets/benchmark.json").read_text())
+        transfer = bundled.pop("external_transfer")
+        self.assertEqual(bundled, json.loads((root / "docs/tweeteval-results.json").read_text()))
+        archived = json.loads((root / "research/benchmark/transfer-rerun.json").read_text())
+        self.assertEqual(transfer["checkpoint_sha256"], archived["checkpoint_sha256"])
+        self.assertEqual({row["key"] for row in transfer["cohorts"]}, set(archived) - {"checkpoint_sha256", "input_sha256"})
+        for row in transfer["cohorts"]:
+            result = archived[row["key"]]
+            for key in ("eligible", "scored"):
+                self.assertEqual(row[key], result["counts"][key])
+            for key in ("macro_recall", "macro_f1"):
+                self.assertEqual(row[key], result["scored_metrics"][key])
 
     def test_new_schema_reports_rows_and_supports_strict_mode(self):
         from post_sentiment.ingest import read_posts

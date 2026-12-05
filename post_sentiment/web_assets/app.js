@@ -788,12 +788,32 @@ function drawReport(target, report) {
   const matrix = table(['Actual / predicted', ...names, 'Recall', 'Support'], names.map((name, i) => [
     name, ...lr.confusion_matrix[i].map(value => value.toLocaleString()), percent(lr.class_metrics[name].recall), lr.class_metrics[name].support.toLocaleString(),
   ]));
+  target.append(benchmarkTable(ranking, 'Model metrics'),
+    node('p', 'Confusion matrix. Rows are actual classes. Recall is the share of each class classified correctly.'),
+    benchmarkTable(matrix, 'Confusion matrix'));
+}
+function benchmarkTable(content, label) {
   const wrap = node('div', '', 'scroll');
   wrap.tabIndex = 0;
   wrap.setAttribute('role', 'region');
-  wrap.setAttribute('aria-label', 'Confusion matrix');
-  wrap.append(matrix);
-  target.append(ranking, node('p', 'Confusion matrix. Rows are actual classes. Recall is the share of each class classified correctly.'), wrap);
+  wrap.setAttribute('aria-label', label);
+  wrap.append(content);
+  return wrap;
+}
+function drawTransfer(target, transfer, checkpoint) {
+  const matched = transfer.checkpoint_sha256 === checkpoint;
+  const summary = matched
+    ? 'These cohorts were scored with the loaded checkpoint.'
+    : 'These cohorts were scored with the archived rerun checkpoint. Its identifier differs from the current session.';
+  const cohorts = table(['Cohort', 'Scored / eligible', 'Macro recall', 'Macro-F1'], transfer.cohorts.map(row => [
+    row.name, row.scored.toLocaleString() + ' / ' + row.eligible.toLocaleString(),
+    percent(row.macro_recall), percent(row.macro_f1),
+  ]));
+  const source = node('a', 'Full transfer results and input hashes');
+  source.href = 'https://github.com/Khushx11/TwitterSentimentAnalysis/blob/main/research/benchmark/transfer-rerun.json';
+  target.append(node('h3', 'External cohort evaluation'), node('p', summary),
+    benchmarkTable(cohorts, 'External cohort metrics'),
+    node('p', 'Metrics are calculated on scored posts. Each cohort uses its own publisher labels or label mapping. Independent human-adjudicated evaluation remains pending.'), source);
 }
 async function openBenchmark() {
   open('benchmark-dialog');
@@ -821,7 +841,11 @@ async function openBenchmark() {
   source.href = committed.source;
   area.append(node('h3', 'Committed TweetEval benchmark'), source);
   drawReport(area, committed);
-  area.append(node('p', 'Published test split: 12,284 posts, including 5,937 neutral. Logistic regression classified 1,799 actual neutral posts as negative.'));
+  const neutralIndex = committed.class_order.indexOf('neutral');
+  const negativeIndex = committed.class_order.indexOf('negative');
+  const historic = committed.logistic_regression;
+  area.append(node('p', `Published test split: ${committed.split_sizes.test.toLocaleString()} posts, including ${historic.class_metrics.neutral.support.toLocaleString()} neutral. Logistic regression classified ${historic.confusion_matrix[neutralIndex][negativeIndex].toLocaleString()} actual neutral posts as negative.`));
+  if (committed.external_transfer) drawTransfer(area, committed.external_transfer, session?.model_id);
 }
 $('inspect-benchmark').onclick = () => navigate('/benchmark');
 function updateLocation(path, push = true) {

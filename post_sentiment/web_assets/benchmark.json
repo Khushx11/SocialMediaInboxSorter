@@ -182,5 +182,58 @@
       }
     },
     "macro_recall": 0.3333333333333333
+  },
+  "external_transfer": {
+    "checkpoint_sha256": "ee1a992bbc6680608033b34eeb2c492abb071939781e2bad8caaef3e4a93e4b0",
+    "cohorts": [
+      {
+        "key": "reddit_goemotions_mapped",
+        "name": "Reddit · GoEmotions polarity mapping",
+        "eligible": 4533,
+        "scored": 4533,
+        "macro_recall": 0.6033549177478436,
+        "macro_f1": 0.5611293457872696
+      },
+      {
+        "key": "airline_complaints",
+        "name": "X · US Airline Sentiment complaints",
+        "eligible": 14248,
+        "scored": 14248,
+        "macro_recall": 0.6835339430314019,
+        "macro_f1": 0.632524511576984
+      },
+      {
+        "key": "instagram_human_category_pilot",
+        "name": "Instagram · human-category pilot",
+        "eligible": 28,
+        "scored": 27,
+        "macro_recall": 0.5952380952380952,
+        "macro_f1": 0.543859649122807
+      },
+      {
+        "key": "youtube_publisher_label_stress",
+        "name": "YouTube · publisher-label stress slice",
+        "eligible": 100,
+        "scored": 97,
+        "macro_recall": 0.5561002178649238,
+        "macro_f1": 0.5336336336336336
+      },
+      {
+        "key": "tiktok_csmv_opinion_transfer",
+        "name": "TikTok · CSMV opinion proxy",
+        "eligible": 21114,
+        "scored": 21072,
+        "macro_recall": 0.4924710941106703,
+        "macro_f1": 0.4478254428476893
+      },
+      {
+        "key": "facebook_universal_joy_polarity_proxy",
+        "name": "Facebook · Universal Joy two-class proxy",
+        "eligible": 581,
+        "scored": 581,
+        "macro_recall": 0.5087047906091371,
+        "macro_f1": 0.6071397902811835
+      }
+    ]
   }
 }

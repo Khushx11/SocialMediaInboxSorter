@@ -241,6 +241,10 @@ def verify(browser, address, model):
         page.goto(address + "benchmark")
         expect(page.locator("#benchmark-content")).to_contain_text("62.23%")
         expect(page.locator("#benchmark-content")).to_contain_text("1,799")
+        transfer = page.get_by_role("region", name="External cohort metrics")
+        expect(transfer.get_by_role("row")).to_have_count(7)
+        expect(transfer).to_contain_text("55.61%")
+
         state = page.request.get(address + "api/session").json()
         if state.get("evaluation", {}).get("logistic_regression", {}).get("macro_recall") == 0.6227383705655375:
             expect(page.locator("#benchmark-content")).to_contain_text("62.27% versus 62.23%")
