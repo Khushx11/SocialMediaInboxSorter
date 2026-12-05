@@ -333,3 +333,33 @@ td { text-align: right; }
 .virtual-posts .mention .excerpt { -webkit-line-clamp:3; }
 .virtual-posts .post-actions { position:relative; }
 .virtual-posts .checkpoint-line { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* The masthead wordmark uses the product's own name and a local script face. */
+:root {
+  --wordmark-gradient: linear-gradient(100deg, #405de6, #833ab4 28%, #ae2670 55%, #b92163 75%, #ad420b);
+}
+:root[data-theme=dark] {
+  --wordmark-gradient: linear-gradient(100deg, #8296ff, #c58af1 28%, #ed85cd 55%, #ff78aa 75%, #ffab71);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --wordmark-gradient: linear-gradient(100deg, #8296ff, #c58af1 28%, #ed85cd 55%, #ff78aa 75%, #ffab71);
+  }
+}
+.brand-script {
+  font-family: "Apple Chancery", "Segoe Script", "URW Chancery L", cursive;
+  font-size: 1.45em;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.3;
+  padding-inline-end: .14em;
+}
+@media (forced-colors: none) {
+  @supports (background-clip: text) {
+    .brand-script {
+      background-image: var(--wordmark-gradient);
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
