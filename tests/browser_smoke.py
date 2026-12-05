@@ -207,6 +207,15 @@ def verify(browser, address, model):
         page.locator("#export-scope").select_option("reviewed")
         first_export = download(page)
         assert first_export == download(page)
+        with page.expect_download() as switched:
+            page.evaluate("""() => {
+                document.querySelector('#download').click();
+                const scope = document.querySelector('#export-scope');
+                scope.value = 'all';
+                scope.dispatchEvent(new Event('change'));
+            }""")
+        assert switched.value.path().read_bytes().decode("utf-8-sig") == first_export
+
         records = list(csv.DictReader(StringIO(first_export)))
         assert len(records) == 1
         record = records[0]
@@ -261,6 +270,25 @@ def verify(browser, address, model):
         expect(page).to_have_url(address + "inbox")
         assert not errors, errors
         check_design_system(context, address)
+
+    page = browser.new_page()
+    page.goto(address)
+    expect(page.locator("#total")).to_have_text("8")
+    page.goto(address + "limitations")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#reset").click()
+    expect(page.locator("#total")).to_have_text("0")
+    page.locator("#open-import").click()
+    legacy_like = HEADER.rstrip(b"\n") + b",source_label\ndemo-001,Other,Reviewer,A real imported post,2026-12-05,Synthetic demo\n"
+    page.locator("#file").set_input_files({"name": "user.csv", "mimeType": "text/csv", "buffer": legacy_like})
+    expect(page.locator("#import-status")).to_contain_text("1 valid")
+    page.locator("#score-import").click()
+    page.locator("#add-import").click()
+    expect(page.locator("#total")).to_have_text("1")
+    page.reload()
+    expect(page.locator("#total")).to_have_text("1")
+    expect(page.locator(".mention")).to_contain_text("A real imported post")
+    page.close()
 
     page = browser.new_page()
     page.goto(address)

@@ -2,6 +2,8 @@
 import argparse
 from collections import Counter, defaultdict
 import json
+from importlib.metadata import version
+import platform
 from pathlib import Path
 
 import numpy as np
@@ -14,8 +16,12 @@ from post_sentiment.models import classifier_pipeline
 from post_sentiment.text import normalise
 
 from .evaluate_transfer import (
-    airline_rows, facebook_rows, instagram_rows, reddit_rows, tiktok_rows, youtube_rows,
+    airline_rows, facebook_rows, input_hashes, instagram_rows, reddit_rows, tiktok_rows, youtube_rows,
 )
+
+
+SPLIT_SEED = 42
+TEST_FRACTION = 0.25
 
 
 def fit_cohort(source):
@@ -27,7 +33,7 @@ def fit_cohort(source):
     observations = [(text, next(iter(labels))) for text, labels in sorted(groups.items()) if len(labels) == 1]
     texts, labels = zip(*observations)
     train_x, test_x, train_y, test_y = train_test_split(
-        texts, labels, test_size=0.25, stratify=labels, random_state=42,
+        texts, labels, test_size=TEST_FRACTION, stratify=labels, random_state=SPLIT_SEED,
     )
     model = classifier_pipeline()
     features = model.named_steps["featureunion"]
@@ -59,7 +65,16 @@ def main():
     args = parser.parse_args()
     cohorts = {"reddit": reddit_rows, "airline": airline_rows, "instagram": instagram_rows,
                "youtube": youtube_rows, "tiktok": tiktok_rows, "facebook": facebook_rows}
-    results = {name: fit_cohort(reader(args.inputs)) for name, reader in cohorts.items()}
+    results = {
+        "provenance": {
+            "input_sha256": input_hashes(args.inputs),
+            "split": {"strategy": "stratified by label", "seed": SPLIT_SEED, "test_fraction": TEST_FRACTION},
+            "software": {"python": platform.python_version(), **{
+                name: version(name) for name in ("numpy", "scipy", "scikit-learn", "pyarrow")
+            }},
+        },
+        **{name: fit_cohort(reader(args.inputs)) for name, reader in cohorts.items()},
+    }
     args.output.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 
 

@@ -113,6 +113,24 @@ def evaluate(classifier, source, reference, *, macro_labels=tuple(MAPPING)):
     return {"counts": dict(counts), "scored_metrics": metrics}
 
 
+SOURCE_FILES = (
+    "go-test.tsv", "emotions.txt", "airline.zip", "instagram-test.csv",
+    "youtube-slice.json", "tiktok-test.json", "tiktok-labels.zip", "facebook-universal-joy.parquet",
+)
+
+
+def sha256(path):
+    with path.open("rb") as source:
+        digest = hashlib.sha256()
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+        return digest.hexdigest()
+
+
+def input_hashes(directory):
+    return {name: sha256(directory / name) for name in SOURCE_FILES}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("model", "tweeteval", "inputs", "output"):
@@ -121,14 +139,9 @@ def main():
     bundle = load_bundle(args.model)
     reference = {normalise(text) for name in ("train", "val")
                  for text in read_verified(args.tweeteval, f"{name}_text.txt")[0]}
-    paths = [args.inputs / name for name in ("go-test.tsv", "emotions.txt", "airline.zip", "instagram-test.csv", "youtube-slice.json", "tiktok-test.json", "tiktok-labels.zip", "facebook-universal-joy.parquet")]
-
-    def sha(path):
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-
     results = {
-        "checkpoint_sha256": sha(args.model),
-        "input_sha256": {path.name: sha(path) for path in paths},
+        "checkpoint_sha256": sha256(args.model),
+        "input_sha256": input_hashes(args.inputs),
         "reddit_goemotions_mapped": evaluate(bundle["classifier"], reddit_rows(args.inputs), reference),
         "airline_complaints": evaluate(bundle["classifier"], airline_rows(args.inputs), reference),
         "instagram_human_category_pilot": evaluate(bundle["classifier"], instagram_rows(args.inputs), reference),

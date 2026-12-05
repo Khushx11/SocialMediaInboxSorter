@@ -60,7 +60,7 @@ The six frozen-checkpoint transfer results reproduced exactly, including all inp
 | TikTok opinion proxy | 15,835 / 5,279 | 53.34% | 49.58% | 33.33% |
 | Facebook two-class polarity proxy | 435 / 146 | 71.62% | 70.15% | 50.00% |
 
-[Per-class results and confusion matrices](cohort-fits.json)
+The result record includes SHA-256 hashes for all eight inputs, the split seed and fraction, and the Python and package versions. The rerun reproduced all six prior metric records. [Per-class results and confusion matrices](cohort-fits.json)
 
 ```bash
 python -m research.benchmark.train_cohorts /path/to/external-inputs /tmp/cohort-fits.json

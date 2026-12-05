@@ -1,4 +1,28 @@
 {
+  "provenance": {
+    "input_sha256": {
+      "go-test.tsv": "0587b2dd8b27b97352adbfc3fb083d46005c8946657fdc2b1ca8b1cc7f1f8be4",
+      "emotions.txt": "45c3ef86782d2a4d7fedcd6d8c111aa0d0e94720689bd164fac94fefb4495a89",
+      "airline.zip": "c0dbee48cac32110a607430dc5c1941a1728383adef20a893ded91adbbba2de2",
+      "instagram-test.csv": "3652c374b0a12757e074036bc5da34c44db66e62eedcc81d07a99ab9c50ee7d3",
+      "youtube-slice.json": "5b2ef068cb00955cb365ed23bb3a962f23a54cd629f417d1b1d0246b585fceeb",
+      "tiktok-test.json": "995ca43a9a26893b575244ae991fbba0e5d19a10dd2ff070fdeb00d31be9d2ff",
+      "tiktok-labels.zip": "1533318195176588482593fc7671cc01a93c2be216702dc25d5f29c02ef6419f",
+      "facebook-universal-joy.parquet": "ad50f3b886636c05c12cbe5895f66528490189bac9063afb45ddfe9bc63f0c75"
+    },
+    "split": {
+      "strategy": "stratified by label",
+      "seed": 42,
+      "test_fraction": 0.25
+    },
+    "software": {
+      "python": "3.13.9",
+      "numpy": "2.3.5",
+      "scipy": "1.16.3",
+      "scikit-learn": "1.7.2",
+      "pyarrow": "21.0.0"
+    }
+  },
   "reddit": {
     "train_support": {
       "positive": 1393,

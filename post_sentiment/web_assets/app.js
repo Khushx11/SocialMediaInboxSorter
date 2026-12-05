@@ -1,5 +1,5 @@
 import {columns, createdAt, disposition, postId, reviewed, reviewCSV, reviewRecords, scoringCSV} from './export.js';
-import {addRows, getView, onRowsChanged, patchRow, readRows, removeUnreviewedExamples, resetRows, setView} from './storage.js';
+import {addRows, getView, onRowsChanged, patchRow, readRows, resetRows, setView} from './storage.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, text = '', className = '') => Object.assign(document.createElement(tag), {textContent: text, className});
@@ -662,10 +662,11 @@ $('export-scope').onchange = () => renderExport(items);
 $('export').onclick = () => navigate('/export');
 async function downloadReviews(button, workbook) {
   if ($('download').getAttribute('aria-busy') === 'true' || $('download-workbook').getAttribute('aria-busy') === 'true') return;
+  const scope = $('export-scope').value;
   setBusy(button, true, 'Exporting…');
   try {
     const snapshot = await readRows();
-    const rows = $('export-scope').value === 'reviewed' ? snapshot.filter(reviewed) : snapshot;
+    const rows = scope === 'reviewed' ? snapshot.filter(reviewed) : snapshot;
     if (!rows.length) { renderExport(snapshot); return; }
     let data;
     if (workbook) {
@@ -890,7 +891,7 @@ $('reset').onclick = async () => {
 $('retry').onclick = () => location.reload();
 async function loadDemo() {
   if (await getView(session.example_id || 'demo-loaded')) return;
-  if (!items.some(row => row.source_label !== 'Synthetic demo')) {
+  if (!items.length) {
     const response = await fetch('/posts.csv');
     if (!response.ok) throw new Error('Could not load the example CSV.');
     const result = await request('/api/import', await response.blob());
@@ -911,7 +912,6 @@ async function loadDemo() {
   try {
     session = await request('/api/session');
     $('example').hidden = $('empty-example').hidden = !session.example_available;
-    if (storageAvailable && await removeUnreviewedExamples()) items = await readRows();
     if (storageAvailable && session.example_available) await loadDemo();
     if (items.some(row => row.modelId !== session.model_id)) {
       announce('Some posts were scored with an earlier checkpoint. Their original scores and identifiers are retained.');

@@ -28,3 +28,5 @@ Microsoft Excel desktop is unavailable on the verification machine. Its CSV work
 The typed XLSX option was converted to a native Google Sheet using a synthetic verification row. The imported ID `00042` remained text, the formula-like author remained literal text, and class scores remained numeric. The conversion also preserved the Unicode text and multiline note. Native Excel execution remains open.
 
 The 5,000-row import and reload now runs in both Chromium modes. Browser automation uses test-only posts. The application starts empty unless a local preview CSV is configured.
+
+The browser regression checks confirm that an imported row survives reload even if its ID and source label match the original examples. The export check changes the scope immediately after clicking Download and verifies the file still uses the scope selected at click time.

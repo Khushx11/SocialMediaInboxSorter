@@ -77,21 +77,3 @@ export async function resetRows(exampleId) {
   await transact('mentions', 'readwrite', store => store.clear());
   updates.postMessage('mentions');
 }
-
-export async function removeUnreviewedExamples() {
-  const removed = await transact('mentions', 'readwrite', (store, done) => {
-    store.getAll().onsuccess = event => {
-      let count = 0;
-      for (const row of event.target.result) {
-        if (/^demo-00[1-8]$/.test(row.post_id) && row.source_label === 'Synthetic demo'
-            && ['New', 'unreviewed'].includes(row.status) && !row.note) {
-          store.delete(row.id);
-          count++;
-        }
-      }
-      done(count);
-    };
-  });
-  if (removed) updates.postMessage('mentions');
-  return removed;
-}
