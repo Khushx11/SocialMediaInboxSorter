@@ -46,3 +46,39 @@ Only aggregate metrics are committed. Sentiment140 augmentation was outside this
 [Gold-slice annotation protocol](gold-protocol.md)
 
 [Platform dataset coverage and scope](platform-coverage.md)
+
+## Benchmark rerun and separate within-cohort fits
+
+The six frozen-checkpoint transfer results reproduced exactly, including all input hashes, counts and metrics. A separate exploratory experiment trains logistic regression, a linear SVM and a majority baseline within each of those six available cohorts. It normalises text, drops conflicting labels, deduplicates exact normalised matches, and uses a fixed, stratified 75/25 train/test split. These experiments do not replace the original checkpoint or its transfer results. The fixed split is row-level. Author, topic and thread overlap remain possible. Several inputs use mapped or publisher-supplied labels, and Instagram and YouTube have especially small test sets.
+
+| Cohort | Train / test | Logistic macro recall | SVM macro recall | Majority macro recall |
+| --- | ---: | ---: | ---: | ---: |
+| Reddit | 3,399 / 1,134 | 63.29% | 61.61% | 33.33% |
+| Airline complaints | 10,686 / 3,562 | 77.26% | 75.17% | 33.33% |
+| Instagram pilot | 21 / 7 | 66.67% | 66.67% | 33.33% |
+| YouTube stress slice | 75 / 25 | 23.28% | 26.98% | 33.33% |
+| TikTok opinion proxy | 15,835 / 5,279 | 53.34% | 49.58% | 33.33% |
+| Facebook two-class polarity proxy | 435 / 146 | 71.62% | 70.15% | 50.00% |
+
+[Per-class results and confusion matrices](cohort-fits.json)
+
+```bash
+python -m research.benchmark.train_cohorts /path/to/external-inputs /tmp/cohort-fits.json
+```
+
+## Local historical-post preview
+
+Keep the example CSV outside the repository. The command below samples and shuffles historical posts from Airline Sentiment, GoEmotions and Universal Joy using a recorded seed. It retains available source dates and leaves account names out of the author field. The inbox applies its normal review ordering after scoring. Use source material you are permitted to process.
+
+```bash
+python -m research.benchmark.prepare_inbox /path/to/airline.zip /tmp/local-inbox.csv --seed 164 --external-inputs /path/to/external-inputs
+python -m post_sentiment.web --model /path/to/model.joblib --example-csv /tmp/local-inbox.csv
+```
+
+### Fresh official-split checkpoint
+
+The official train, validation and test files were reverified and all three models were fitted again. Test macro recall was 62.2709% for logistic regression, 60.9431% for the linear SVM and 33.3333% for the majority baseline. The archived committed result and earlier 62.27% checkpoint record remain separately attributable. The matching rounded value does not establish the reason for the historical provenance gap.
+
+[Official-split rerun metrics](in-domain-rerun.json) · [Fresh checkpoint transfer by cohort](transfer-rerun.json)
+
+The fresh checkpoint was scored on all six external cohorts with the same input hashes and eligibility rules. Scored macro recall by cohort was Reddit 60.34%, airline complaints 68.35%, Instagram pilot 59.52%, YouTube stress slice 55.61%, TikTok opinion proxy 49.25% and Facebook two-class proxy 50.87%. These cohort-specific figures use the original publisher or mapped labels. Independent human-adjudicated evaluation remains pending.

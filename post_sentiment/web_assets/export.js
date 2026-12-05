@@ -13,13 +13,16 @@ function escape(value) {
     ? "'" + original : original;
   return '"' + guarded.replaceAll('"', '""') + '"';
 }
-export function reviewCSV(rows) {
+export function reviewRecords(rows) {
   const sorted = [...rows].sort((a, b) => postId(a) < postId(b) ? -1 : postId(a) > postId(b) ? 1 : 0);
-  return '\uFEFF' + [columns.join(','), ...sorted.map(row => [
+  return sorted.map(row => [
     postId(row), row.platform, row.author, row.text, createdAt(row), row.prediction?.label,
     row.prediction?.model_scores.negative, row.prediction?.model_scores.neutral, row.prediction?.model_scores.positive,
     row.margin, tier[row.tier], row.reason, disposition(row), row.note, row.reviewed_at, row.modelId,
-  ].map(escape).join(','))].join('\r\n') + '\r\n';
+  ]);
+}
+export function reviewCSV(rows) {
+  return '\uFEFF' + [columns.join(','), ...reviewRecords(rows).map(row => row.map(escape).join(','))].join('\r\n') + '\r\n';
 }
 
 const inputs = ['post_id', 'platform', 'author', 'text', 'created_at', 'url', 'language', 'source_label'];

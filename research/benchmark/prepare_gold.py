@@ -13,7 +13,7 @@ FIELDS = ("platform", "source_ref", "source_revision", "stratum", "text")
 TARGETS = {"X": 200, "TikTok": 200, "Instagram": 200, "YouTube": 125, "Reddit": 125}
 
 
-def prepare(candidates, output, training, seed, breadth):
+def prepare(candidates, output, training, seed, breadth, official_test):
     targets = {key: TARGETS[key] for key in ("X", "TikTok", "Instagram", breadth)}
     excluded = Counter()
     with candidates.open(encoding="utf-8-sig", newline="") as source:
@@ -26,6 +26,8 @@ def prepare(candidates, output, training, seed, breadth):
                 raise ValueError(f"Missing candidate value at CSV line {reader.line_num}.")
             if row["platform"] not in targets:
                 raise ValueError(f"Unexpected platform at CSV line {reader.line_num}.")
+            if row["platform"] == "X" and row["text"] not in official_test:
+                raise ValueError(f"X text is absent from the official test split at CSV line {reader.line_num}.")
             eligible.append({field: row[field] for field in FIELDS})
 
     def key(row):
@@ -80,8 +82,9 @@ def main():
     args = parser.parse_args()
     training = {normalise(text) for split in ("train", "val")
                 for text in read_verified(args.tweeteval, f"{split}_text.txt")[0]}
+    official_test = set(read_verified(args.tweeteval, "test_text.txt")[0])
     try:
-        prepare(args.candidates, args.output, training, args.seed, args.breadth)
+        prepare(args.candidates, args.output, training, args.seed, args.breadth, official_test)
     except ValueError as error:
         parser.error(str(error))
 

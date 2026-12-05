@@ -67,6 +67,8 @@ def _validate(entry, seen):
         return "Unknown platform. Use a supported platform or Other"
     if not entry["author"].strip():
         return "Missing author"
+    if not entry["created_at"]:
+        return None
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2}))?", entry["created_at"]):
         return "Use an ISO 8601 date or timestamp with a timezone"
     try:

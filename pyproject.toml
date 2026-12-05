@@ -9,7 +9,7 @@ description = "Local social media inbox for review, comparison and CSV export"
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.10"
-dependencies = ["scikit-learn==1.7.2", "joblib==1.5.2"]
+dependencies = ["scikit-learn==1.7.2", "joblib==1.5.2", "openpyxl==3.1.5"]
 
 [project.scripts]
 post-sentiment = "post_sentiment.cli:main"

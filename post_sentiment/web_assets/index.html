@@ -57,7 +57,7 @@
         <p class="muted">Priority sets the review order. Its ability to identify urgent posts is unverified.</p>
         <div class="section-head"><span id="result-count" class="mono"></span>
           <label for="sort">Sort <select id="sort"><option value="priority">Priority</option><option value="newest" disabled>Newest</option></select></label></div>
-        <div id="empty" class="empty"><img src="/inbox-mark.svg" width="44" height="44" alt=""><p>Import a CSV to start triage.</p><button id="empty-example">Preview example CSV</button></div>
+        <div id="empty" class="empty"><img src="/inbox-mark.svg" width="44" height="44" alt=""><p>Import a CSV to start triage.</p><button id="empty-example" hidden>Preview example CSV</button></div>
         <div id="loading" aria-label="Loading inbox"><i></i><i></i><i></i></div><div id="rows"></div>
       </section>
       <section id="inspector" class="inspector" aria-labelledby="inspector-title" hidden>
@@ -79,9 +79,9 @@
   <dialog id="import-dialog" aria-labelledby="import-title">
     <div class="section-head"><h2 id="import-title">Import posts</h2><button data-close>Close</button></div>
     <p>Choose a UTF-8 CSV with post ID, platform, author, text and date columns. Up to 5,000 rows and 8 MB per file.</p>
-    <input id="file" class="file-input" tabindex="-1" aria-label="Post CSV file" aria-describedby="import-status" type="file" accept=".csv,text/csv"> <button id="pick-file">Choose CSV file</button> <button id="example">Preview example CSV</button>
+    <input id="file" class="file-input" tabindex="-1" aria-label="Post CSV file" aria-describedby="import-status" type="file" accept=".csv,text/csv"> <button id="pick-file">Choose CSV file</button> <button id="example" hidden>Preview example CSV</button>
     <label><input type="checkbox" id="strict"> Strict mode · reject batches with invalid rows</label><details id="error-details" hidden><summary>Row validation details</summary><ul id="row-errors"></ul></details><p id="import-status" role="status"></p><ol id="preview"></ol>
-    <p id="import-next" class="muted">Choose a file or preview the example.</p><p id="class-preview" role="status" hidden></p>
+    <p id="import-next" class="muted">Choose a CSV of posts.</p><p id="class-preview" role="status" hidden></p>
     <div class="actions"><button id="score-import" class="primary" disabled>Score valid rows</button><button id="add-import" class="primary" disabled>Add to inbox</button></div>
   </dialog>
   <dialog id="compare-dialog" aria-labelledby="compare-title">
@@ -109,7 +109,7 @@
   </dialog>
 <dialog id="export-dialog" aria-labelledby="export-title"><div class="section-head"><h2 id="export-title">Export reviews</h2><button data-close>Close</button></div>
 <p id="export-summary"></p><p id="export-guidance" class="muted"></p><label for="export-scope">Scope</label><select id="export-scope"><option value="all">All posts</option><option value="reviewed">Reviewed posts only</option></select>
-<p id="export-warning" class="warning"></p><p>CSV includes a UTF-8 signature for spreadsheet compatibility. Formula-like text receives a leading apostrophe. To preserve post IDs such as <code>00042</code>, import the CSV and keep the post ID column as text.</p><details><summary>Spreadsheet import settings</summary><ul><li>Google Sheets: use File → Import and turn off conversion to numbers, dates and formulas.</li><li>Excel: use Data → From Text/CSV with UTF-8, then set the post ID column to Text before loading.</li></ul></details><details><summary>CSV columns</summary><p id="export-columns"></p></details><button class="primary" id="download">Download CSV</button><p id="export-status" role="status"></p></dialog>
+<p id="export-warning" class="warning"></p><p>CSV includes a UTF-8 signature for spreadsheet compatibility. Formula-like text receives a leading apostrophe. To preserve post IDs such as <code>00042</code>, import the CSV and keep the post ID column as text.</p><details><summary>Spreadsheet import settings</summary><ul><li>Google Sheets: use File → Import and turn off conversion to numbers, dates and formulas.</li><li>Excel: use Data → From Text/CSV with UTF-8, then set the post ID column to Text before loading.</li></ul></details><details><summary>CSV columns</summary><p id="export-columns"></p></details><button class="primary" id="download">Download CSV</button> <button id="download-workbook">Download spreadsheet (.xlsx)</button><p id="export-status" role="status"></p></dialog>
 <dialog id="limitations-dialog" aria-labelledby="limitations-title"><div class="section-head"><h2 id="limitations-title">Limitations</h2><button data-close>Close</button></div>
 <p>This desk reviews imported English posts locally. It has no live ingestion or reply publishing. The historical evaluation covers short posts from one platform; sentiment quality on other platforms remains unverified.</p><p>Class scores are uncalibrated. Priority rules order human review and have not been validated for urgency detection.</p><p><a href="/benchmark" data-route>Research evidence and dataset provenance</a></p>
 <button id="reset" class="danger">Reset local review data</button><button id="retry" hidden>Retry loading local data</button></dialog>

@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 
+from openpyxl import load_workbook
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -220,6 +221,14 @@ def verify(browser, address, model):
         assert "🎬" in next(row["text"] for row in all_records if row["post_id"] == "demo-007")
         assert next(row["text"] for row in all_records if row["post_id"] == "new-01") == "  It crashed, again.  "
 
+        with page.expect_download() as workbook:
+            page.locator("#download-workbook").click()
+        assert workbook.value.suggested_filename == "social-media-inbox-sorter-review.xlsx"
+        sheet = load_workbook(workbook.value.path().open("rb"))["Reviews"]
+        assert sheet.max_row == 10
+        inserted = next(row for row in sheet.iter_rows(min_row=2) if row[0].value == "new-01")
+        assert inserted[2].value == "=1+1" and inserted[2].data_type == "s"
+
         page.goto(address + "benchmark")
         expect(page.locator("#benchmark-content")).to_contain_text("62.23%")
         expect(page.locator("#benchmark-content")).to_contain_text("1,799")
@@ -253,33 +262,32 @@ def verify(browser, address, model):
         assert not errors, errors
         check_design_system(context, address)
 
-    if not model:
-        page = browser.new_page()
-        page.goto(address)
-        expect(page.locator("#total")).to_have_text("8")
-        fixture = subprocess.check_output([sys.executable, str(ROOT / "data/fixtures/generate.py")])
-        page.locator("#open-import").click()
-        page.locator("#file").set_input_files({"name": "fixture.csv", "mimeType": "text/csv", "buffer": fixture})
-        expect(page.locator("#import-status")).to_contain_text("5000 valid")
-        page.locator("#score-import").click()
-        page.locator("#add-import").click(timeout=30000)
-        expect(page.locator("#total")).to_have_text("5,008")
-        assert 1 <= page.locator(".mention").count() <= 9
-        page.get_by_role("button", name="Next 100").click()
-        expect(page.get_by_text("Page 2 of 51", exact=True)).to_be_visible()
-        viewport = page.get_by_role("region", name=re.compile("Posts window"))
-        viewport.focus()
-        for _ in range(12):
-            page.keyboard.press("ArrowDown")
-        assert viewport.evaluate("el => el.scrollTop") > 2000
-        assert 1 <= page.locator(".mention").count() <= 9
-        page.reload()
-        expect(page.locator("#total")).to_have_text("5,008")
-        page.close()
+    page = browser.new_page()
+    page.goto(address)
+    expect(page.locator("#total")).to_have_text("8")
+    fixture = subprocess.check_output([sys.executable, str(ROOT / "data/fixtures/generate.py")])
+    page.locator("#open-import").click()
+    page.locator("#file").set_input_files({"name": "fixture.csv", "mimeType": "text/csv", "buffer": fixture})
+    expect(page.locator("#import-status")).to_contain_text("5000 valid")
+    page.locator("#score-import").click()
+    page.locator("#add-import").click(timeout=30000)
+    expect(page.locator("#total")).to_have_text("5,008")
+    assert 1 <= page.locator(".mention").count() <= 9
+    page.get_by_role("button", name="Next 100").click()
+    expect(page.get_by_text("Page 2 of 51", exact=True)).to_be_visible()
+    viewport = page.get_by_role("region", name=re.compile("Posts window"))
+    viewport.focus()
+    for _ in range(12):
+        page.keyboard.press("ArrowDown")
+    assert viewport.evaluate("el => el.scrollTop") > 2000
+    assert 1 <= page.locator(".mention").count() <= 9
+    page.reload()
+    expect(page.locator("#total")).to_have_text("5,008")
+    page.close()
 
 
 def run(model):
-    args = [sys.executable, "-m", "post_sentiment.web", "--port", "0"]
+    args = [sys.executable, "-m", "post_sentiment.web", "--port", "0", "--example-csv", str(ROOT / "tests/browser-posts.csv")]
     if model:
         args.extend(("--model", str(model.resolve())))
     with subprocess.Popen(args, stdout=subprocess.PIPE, text=True) as server:

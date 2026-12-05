@@ -1,5 +1,5 @@
-import {columns, createdAt, disposition, postId, reviewed, reviewCSV, scoringCSV} from './export.js';
-import {addRows, getView, onRowsChanged, patchRow, readRows, resetRows, setView} from './storage.js';
+import {columns, createdAt, disposition, postId, reviewed, reviewCSV, reviewRecords, scoringCSV} from './export.js';
+import {addRows, getView, onRowsChanged, patchRow, readRows, removeUnreviewedExamples, resetRows, setView} from './storage.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, text = '', className = '') => Object.assign(document.createElement(tag), {textContent: text, className});
@@ -557,7 +557,7 @@ $('file').onchange = () => {
     $('preview').replaceChildren();
     $('class-preview').hidden = $('error-details').hidden = true;
     $('file').setAttribute('aria-invalid', 'true');
-    $('import-status').textContent = 'Choose a .csv file or preview the bundled example.';
+    $('import-status').textContent = 'Choose a .csv file or preview the configured example.';
     return;
   }
   preview(file);
@@ -655,27 +655,38 @@ function renderExport(rows) {
   $('export-summary').textContent = count + ' reviewed · ' + unreviewed + ' unreviewed';
   $('export-warning').hidden = !unreviewed || $('export-scope').value === 'reviewed';
   $('export-warning').textContent = 'This download includes unreviewed posts.';
-  $('download').disabled = !($('export-scope').value === 'reviewed' ? count : rows.length);
+  $('download-workbook').disabled = $('download').disabled = !($('export-scope').value === 'reviewed' ? count : rows.length);
 }
 $('export-columns').textContent = columns.join(', ');
 $('export-scope').onchange = () => renderExport(items);
 $('export').onclick = () => navigate('/export');
-$('download').onclick = async () => {
-  setBusy($('download'), true, 'Exporting…');
+async function downloadReviews(button, workbook) {
+  if ($('download').getAttribute('aria-busy') === 'true' || $('download-workbook').getAttribute('aria-busy') === 'true') return;
+  setBusy(button, true, 'Exporting…');
   try {
     const snapshot = await readRows();
     const rows = $('export-scope').value === 'reviewed' ? snapshot.filter(reviewed) : snapshot;
     if (!rows.length) { renderExport(snapshot); return; }
-    const url = URL.createObjectURL(new Blob([reviewCSV(rows)], {type: 'text/csv;charset=utf-8'}));
+    let data;
+    if (workbook) {
+      const response = await fetch('/api/review-workbook', {method: 'POST', body: JSON.stringify(reviewRecords(rows))});
+      if (!response.ok) throw new Error((await response.json()).error);
+      data = await response.blob();
+    } else {
+      data = new Blob([reviewCSV(rows)], {type: 'text/csv;charset=utf-8'});
+    }
+    const url = URL.createObjectURL(data);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'social-media-inbox-sorter-review.csv';
+    anchor.download = 'social-media-inbox-sorter-review.' + (workbook ? 'xlsx' : 'csv');
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     $('export-status').textContent = 'Downloaded ' + rows.length + ' rows · ' + anchor.download;
-  } catch { $('export-status').textContent = 'Could not read saved posts. Retry the download.'; }
-  finally { setBusy($('download'), false); renderExport(items); }
-};
+  } catch (error) { $('export-status').textContent = 'Download failed. ' + error.message; }
+  finally { setBusy(button, false); renderExport(items); }
+}
+$('download').onclick = event => downloadReviews(event.currentTarget, false);
+$('download-workbook').onclick = event => downloadReviews(event.currentTarget, true);
 function table(headers, rows) {
   const result = node('table'), head = node('thead'), body = node('tbody'), header = node('tr');
   for (const name of headers) header.append(Object.assign(node('th', name), {scope: 'col'}));
@@ -867,7 +878,7 @@ window.addEventListener('popstate', () => {
 $('reset').onclick = async () => {
   if (!confirm('Clear the local inbox, review notes and comparison pin for this browser?')) return;
   try {
-    await resetRows();
+    await resetRows(session.example_id);
     selected = pinned = current = undefined;
     unsavedNotes.clear();
     failedReviews.clear();
@@ -878,8 +889,8 @@ $('reset').onclick = async () => {
 };
 $('retry').onclick = () => location.reload();
 async function loadDemo() {
-  if (await getView('demo-loaded')) return;
-  if (!items.length) {
+  if (await getView(session.example_id || 'demo-loaded')) return;
+  if (!items.some(row => row.source_label !== 'Synthetic demo')) {
     const response = await fetch('/posts.csv');
     if (!response.ok) throw new Error('Could not load the example CSV.');
     const result = await request('/api/import', await response.blob());
@@ -889,7 +900,7 @@ async function loadDemo() {
     })));
     items = await readRows();
   }
-  await setView('demo-loaded', true);
+  await setView(session.example_id || 'demo-loaded', true);
 }
 (async function start() {
   try {
@@ -899,7 +910,9 @@ async function loadDemo() {
   } catch { announce('Browser storage is unavailable. The inbox cannot save imports or reviews.'); }
   try {
     session = await request('/api/session');
-    if (storageAvailable) await loadDemo();
+    $('example').hidden = $('empty-example').hidden = !session.example_available;
+    if (storageAvailable && await removeUnreviewedExamples()) items = await readRows();
+    if (storageAvailable && session.example_available) await loadDemo();
     if (items.some(row => row.modelId !== session.model_id)) {
       announce('Some posts were scored with an earlier checkpoint. Their original scores and identifiers are retained.');
     }

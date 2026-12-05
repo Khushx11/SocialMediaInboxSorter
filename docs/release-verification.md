@@ -3,7 +3,7 @@
 | Control | Start and completion | Recovery and repeated use |
 | --- | --- | --- |
 | Import posts / Choose CSV | Opens the native picker. A valid file shows row counts and issues. | Cancel keeps the previous preview. Unsupported, rejected and empty files explain how to choose another file. |
-| Preview example | Validates the bundled fictional mixed-platform CSV. | A load error stays in the dialog. Preview can be repeated. |
+| Preview example | Validates a configured local example CSV. | A load error stays in the dialog. Preview can be repeated. |
 | Score valid rows | Shows completed counts across 250-post chunks and confirms the returned checkpoint. | Scoring failures name the affected batch and preserve the original CSV for a retry. Partial scores never enter the inbox. |
 | Add to inbox | Commits completed scores in an IndexedDB transaction and returns to the queue. | Existing IDs retain existing reviews. If the transaction fails, the staged batch remains available. |
 | Search, filter, sort and page | Applies filters, preserves them in the local URL and keeps large render windows bounded. | Clear filters restores the queue. On large pages, scroll or use Arrow Up and Arrow Down to navigate. |
@@ -24,3 +24,7 @@ The Chromium suite verifies the principal journeys, including picker, invalid fi
 A synthetic CSV produced by the app exporter was converted to a native Google Sheet. Cell inspection confirmed all 16 columns, the checkpoint ID, ISO timestamp text, numeric scores, accents, emoji, embedded quotes and a multiline note. The formula-like author `=1+1` was stored as text. Default conversion changed post ID `00042` to numeric `42`. Use File → Import with conversion to numbers, dates and formulas disabled when exact identifiers matter. Class scores then also import as text.
 
 Microsoft Excel desktop is unavailable on the verification machine. Its CSV workflow remains unverified. The export dialog describes how to import IDs as text in both applications.
+
+The typed XLSX option was converted to a native Google Sheet using a synthetic verification row. The imported ID `00042` remained text, the formula-like author remained literal text, and class scores remained numeric. The conversion also preserved the Unicode text and multiline note. Native Excel execution remains open.
+
+The 5,000-row import and reload now runs in both Chromium modes. Browser automation uses test-only posts. The application starts empty unless a local preview CSV is configured.

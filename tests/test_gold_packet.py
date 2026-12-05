@@ -23,7 +23,7 @@ class GoldPacketTest(unittest.TestCase):
             training = {normalise("Training text")}
             with patch.dict(prepare_gold.TARGETS, dict.fromkeys(platforms, 1)):
                 for folder in ("first", "second"):
-                    prepare_gold.prepare(source, base / folder, training, "fixed", "Reddit")
+                    prepare_gold.prepare(source, base / folder, training, "fixed", "Reddit", {"Training text", "X example"})
             first = (base / "first/reviewer-a.csv").read_bytes()
             self.assertEqual(first, (base / "first/reviewer-b.csv").read_bytes())
             self.assertEqual(first, (base / "second/reviewer-a.csv").read_bytes())
@@ -31,5 +31,7 @@ class GoldPacketTest(unittest.TestCase):
             for hidden in (b"Training text", b"published_label", b"negative", b"source_ref"):
                 self.assertNotIn(hidden, first)
             with self.assertRaisesRegex(ValueError, "shortage"):
-                prepare_gold.prepare(source, base / "shortage", training, "fixed", "Reddit")
+                prepare_gold.prepare(source, base / "shortage", training, "fixed", "Reddit", {"Training text", "X example"})
             self.assertFalse((base / "shortage").exists())
+            with self.assertRaisesRegex(ValueError, "absent from the official test split"):
+                prepare_gold.prepare(source, base / "unknown", training, "fixed", "Reddit", set())
