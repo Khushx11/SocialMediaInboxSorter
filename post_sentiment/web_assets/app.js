@@ -366,7 +366,7 @@ function currentQuery() {
   const params = new URLSearchParams();
   for (const [key, id] of Object.entries(filterInputs)) {
     const value = $(id).value;
-    if (value && value !== 'priority') params.set(key, value);
+    if (value && !(key === 'sort' && value === 'priority')) params.set(key, value);
   }
   if (filter !== 'All posts') params.set('priority', filter);
   const result = params.toString();
@@ -545,9 +545,11 @@ $('open-import').onclick = $('floating-import').onclick = () => {
   $('file').click();
 };
 $('pick-file').onclick = () => $('file').click();
+let sourceSelection = 0;
 $('file').onchange = () => {
   const [file] = $('file').files;
   if (!file) return;
+  sourceSelection++;
   if (!file.name.toLowerCase().endsWith('.csv')) {
     importVersion++;
     pendingImport = stagedImport = undefined;
@@ -563,12 +565,18 @@ $('file').onchange = () => {
   preview(file);
 };
 $('example').onclick = $('empty-example').onclick = async () => {
+  const selection = ++sourceSelection;
   open('import-dialog');
   try {
     const response = await fetch('/posts.csv');
     if (!response.ok) throw new Error('Example CSV unavailable.');
-    await preview(await response.blob());
-  } catch (error) { $('import-status').textContent = error.message; }
+    const body = await response.blob();
+    if (selection !== sourceSelection) return;
+    $('file').value = '';
+    await preview(body);
+  } catch (error) {
+    if (selection === sourceSelection) $('import-status').textContent = error.message;
+  }
 };
 $('score-import').onclick = async () => {
   if (!pendingImport || !validCount) return;

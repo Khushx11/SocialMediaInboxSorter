@@ -30,3 +30,5 @@ The typed XLSX option was converted to a native Google Sheet using a synthetic v
 The 5,000-row import and reload now runs in both Chromium modes. Browser automation uses test-only posts. The application starts empty unless a local preview CSV is configured.
 
 The browser regression checks confirm that an imported row survives reload even if its ID and source label match the original examples. The export check changes the scope immediately after clicking Download and verifies the file still uses the scope selected at click time.
+
+The browser checks also verify that a delayed example download leaves a newer CSV selection in place, that the search term `priority` survives reload, and that the Benchmark links to the rendered model card.

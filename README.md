@@ -17,9 +17,9 @@ python -m pip install .
 python -m post_sentiment.web
 ```
 
-Choose **System**, **Light** or **Dark** in the top bar and **Comfortable** or **Compact** in Filters. Desktop uses a collapsible navigation rail. Mobile uses bottom tabs, a filter sheet and a full-screen inspector. Preferences are saved locally. [Dark inbox preview](docs/screenshots/inbox-dark.png).
+Choose **System**, **Light** or **Dark** in the top bar and **Comfortable** or **Compact** in Filters. Desktop uses a collapsible navigation rail. Mobile uses bottom tabs, a filter sheet and a full-screen inspector. Preferences are saved locally. [Dark inbox preview](docs/screenshots/inbox-dark.png). The screenshots use fictional browser test posts to demonstrate the workflow.
 
-Open [127.0.0.1:8001](http://127.0.0.1:8001/). A fresh inbox opens empty. Import your own CSV or configure a locally held dataset sample with `--example-csv /path/to/posts.csv`. The bundled smoke-test scorer lets you try the workflow offline. To use the evaluated model, start the same server with `--model /path/to/model.joblib` and a trusted checkpoint.
+Open [127.0.0.1:8001](http://127.0.0.1:8001/). A fresh inbox opens empty. Import your own CSV or configure a locally held dataset sample with `--example-csv /path/to/posts.csv`. The bundled smoke-test scorer lets you try the workflow offline. To use the evaluated model, start the same server with `--model /path/to/model.joblib` and a trusted checkpoint. The [official benchmark instructions](research/benchmark/README.md#reproduce-the-official-split) show how to build that checkpoint.
 
 ## Review workflow
 
@@ -57,9 +57,9 @@ The `social-media-inbox-sorter-review.csv` export contains `post_id, platform, a
 
 ## Research appendix
 
-The optional **Benchmark** view distinguishes the loaded checkpoint from the committed evaluation. The current evaluated checkpoint reports **62.27%** TweetEval macro recall. The committed report records **62.23%**. The **0.04 percentage-point** difference has an unverified cause. The classifier was reused without retraining for the product rebuild. External evaluation results are separated by dataset. Instagram and YouTube checks use limited publisher-labelled cohorts. TikTok and Facebook use different label targets, documented alongside the metrics. Independent cross-platform validation remains open.
+The optional **Benchmark** view distinguishes the loaded checkpoint from the committed evaluation. The current evaluated checkpoint reports **62.27%** TweetEval macro recall. The committed report records **62.23%**. The **0.04 percentage-point** difference has an unverified cause. The official-split benchmark was subsequently rerun, and the fresh checkpoint was evaluated on all six external cohorts. External evaluation results are separated by dataset. Instagram and YouTube checks use limited publisher-labelled cohorts. TikTok and Facebook use different label targets, documented alongside the metrics. Independent cross-platform validation remains open.
 
-[Benchmark screenshot](docs/screenshots/benchmark.png) · [Model card](research/model_card.md) · [Benchmark, dataset provenance and reproduction](research/benchmark/README.md)
+[Benchmark screenshot](docs/screenshots/benchmark.png) · [External cohort screenshot](docs/screenshots/benchmark-transfer.png) · [Model card](research/model_card.md) · [Benchmark, dataset provenance and reproduction](research/benchmark/README.md)
 
 ## Asset licences and attribution
 

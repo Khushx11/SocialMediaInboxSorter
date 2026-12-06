@@ -106,6 +106,8 @@ def evaluate(classifier, source, reference, *, macro_labels=tuple(MAPPING)):
                 actual.append(label)
                 predicted.append(item["prediction"]["label"])
     counts["scored"] = len(actual)
+    if not actual:
+        return {"counts": dict(counts), "scored_metrics": None}
     metrics = score(actual, predicted)
     for metric, name in (("recall", "macro_recall"), ("f1-score", "macro_f1")):
         metrics[name] = sum(metrics["class_metrics"][label][metric] for label in macro_labels) / len(macro_labels)
@@ -151,7 +153,7 @@ def main():
         "tiktok_csmv_opinion_transfer": evaluate(bundle["classifier"], tiktok_rows(args.inputs), reference),
         "youtube_publisher_label_stress": evaluate(bundle["classifier"], youtube_rows(args.inputs), reference),
     }
-    args.output.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    args.output.write_text(json.dumps(results, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

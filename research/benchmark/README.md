@@ -82,3 +82,15 @@ The official train, validation and test files were reverified and all three mode
 [Official-split rerun metrics](in-domain-rerun.json) · [Fresh checkpoint transfer by cohort](transfer-rerun.json)
 
 The fresh checkpoint was scored on all six external cohorts with the same input hashes and eligibility rules. Scored macro recall by cohort was Reddit 60.34%, airline complaints 68.35%, Instagram pilot 59.52%, YouTube stress slice 55.61%, TikTok opinion proxy 49.25% and Facebook two-class proxy 50.87%. These cohort-specific figures use the original publisher or mapped labels. Independent human-adjudicated evaluation remains pending.
+
+
+## Reproduce the official split
+
+Run from the project root after installing the project. The benchmark verifies the SHA-256 of every split file before training. Choose a new output directory for each run.
+
+```bash
+git clone https://github.com/cardiffnlp/tweeteval.git data/tweeteval
+git -C data/tweeteval checkout 4fbd22cd78421f05b1ecdb4fc5725bc7a7bd8f66
+python -m post_sentiment.benchmark data/tweeteval/datasets/sentiment --output runs/tweeteval-local
+python -m post_sentiment.web --model runs/tweeteval-local/model.joblib
+```

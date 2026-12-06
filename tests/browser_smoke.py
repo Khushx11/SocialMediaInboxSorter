@@ -127,6 +127,11 @@ def verify(browser, address, model):
         expect(page.locator("#platform-filter")).to_have_value("LinkedIn")
         expect(page.locator(".mention")).to_have_count(1)
         page.locator("#clear-filters").click()
+        page.locator("#search").fill("priority")
+        expect(page).to_have_url(re.compile(r"[?&]q=priority"))
+        page.reload()
+        expect(page.locator("#search")).to_have_value("priority")
+        page.locator("#clear-filters").click()
         page.locator("#sort").select_option("newest")
         expect(page.locator(".mention").first).to_contain_text("Emery")
         page.locator("#sentiment-filter").select_option("abstained")
@@ -144,9 +149,18 @@ def verify(browser, address, model):
             page.locator("#pick-file").click()
         page.locator("#file").set_input_files({"name": "bad.csv", "mimeType": "text/csv", "buffer": b"text\nx"})
         expect(page.locator("#import-status")).to_contain_text("Missing required columns")
+        pending_example = []
+        page.route("**/posts.csv", lambda route: pending_example.append(route), times=1)
+        page.locator("#example").click()
         body = HEADER + b'new-01,YouTube,=1+1,"  It crashed, again.  ",2026-12-05\ninvalid,Other,Alex,Okay,2026-02-30'
         page.locator("#file").set_input_files({"name": "mixed.csv", "mimeType": "text/csv", "buffer": body})
         expect(page.locator("#import-status")).to_contain_text("1 valid · 1 invalid")
+        assert pending_example
+        pending_example[0].continue_()
+        page.wait_for_load_state("networkidle")
+        expect(page.locator("#import-status")).to_contain_text("1 valid · 1 invalid")
+        expect(page.locator("#preview")).to_contain_text("It crashed, again.")
+
         page.locator("#error-details summary").click()
         expect(page.locator("#row-errors")).to_contain_text("Row 3")
         page.locator("#strict").check()
@@ -252,6 +266,12 @@ def verify(browser, address, model):
         if not model:
             expect(page.locator("#benchmark-content")).to_contain_text("No evaluation record attached.")
         capture(page, "benchmark")
+        expect(page.get_by_role("link", name="Model card")).to_have_attribute(
+            "href", re.compile(r"https://github.com/.+/research/model_card\.md$"))
+        if os.environ.get("INBOX_SCREENSHOTS"):
+            transfer.scroll_into_view_if_needed()
+            capture(page, "benchmark-transfer")
+
         page.goto(address + "limitations")
         expect(page.locator("#limitations-dialog")).to_be_visible()
         page.goto(address + "post/demo-002")
