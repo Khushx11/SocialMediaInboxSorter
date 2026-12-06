@@ -178,6 +178,8 @@ def verify(browser, address, model):
 
         card = page.locator(".post-card").filter(has_text="Release desk")
         expect(card.locator("img")).to_have_attribute("src", "/platform-linkedin.svg")
+        model_id = page.request.get(address + "api/session").json()["model_id"]
+        expect(card).not_to_contain_text(model_id)
         context.grant_permissions(["clipboard-read", "clipboard-write"])
         card.locator("summary").click()
         card.get_by_role("button", name="Copy post ID").click()
@@ -186,6 +188,11 @@ def verify(browser, address, model):
         card.get_by_role("button", name="Add note").click()
         expect(page.locator("#note")).to_be_focused()
         expect(page).to_have_url(re.compile(re.escape(address + "post/demo-002") + r"(?:\?.*)?$"))
+        model_details = page.locator("#evidence .model-details")
+        expect(model_details.locator("code")).to_be_hidden()
+        model_details.locator("summary").click()
+        expect(model_details.locator("code")).to_have_text(model_id)
+        model_details.locator("summary").click()
         capture(page, "inspector")
         other = context.new_page()
         other.goto(address + "post/demo-003")

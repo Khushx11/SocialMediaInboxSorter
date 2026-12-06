@@ -103,8 +103,8 @@ function postCard(row, fixedHeight = false) {
   if (source) menu.append(source);
   details.append(summary, menu);
   actions.append(details);
-  article.append(card, actions, node('small', 'Checkpoint ' + (row.modelId || 'unavailable') +
-    (row.source_label ? ' · ' + row.source_label : ''), 'checkpoint-line'));
+  article.append(card, actions);
+  if (row.source_label) article.append(node('small', row.source_label, 'post-source'));
   return article;
 }
 let toastTimer;
@@ -287,7 +287,8 @@ $('inspector').addEventListener('keydown', event => {
   if (!compact.matches) return;
   if (event.key === 'Escape') $('close-inspector').click();
   if (event.key !== 'Tab') return;
-  const controls = [...$('inspector').querySelectorAll('button:not(:disabled), textarea')];
+  const controls = [...$('inspector').querySelectorAll('button:not(:disabled), textarea, summary, a[href]')]
+    .filter(control => control.getClientRects().length);
   if (event.shiftKey && [controls[0], $('inspector-title')].includes(document.activeElement)) {
     event.preventDefault();
     controls.at(-1).focus();
@@ -333,7 +334,11 @@ function renderInspector(keepNote = false) {
     evidence.push(scores);
   }
   if (row.modelId !== session?.model_id) evidence.push(node('p', 'Scored with an earlier checkpoint. Export retains its original model identifier.', 'warning'));
-  evidence.push(node('p', 'Uncalibrated class scores'), node('p', 'Checkpoint · ' + row.modelId, 'metadata'));
+  const modelDetails = node('details', '', 'model-details');
+  modelDetails.append(node('summary', 'Model details'),
+    node('p', 'Checkpoint ID', 'muted'),
+    node('code', row.modelId || 'Unavailable', 'mono'));
+  evidence.push(node('p', 'Uncalibrated class scores'), modelDetails);
   $('evidence').replaceChildren(...evidence);
   $('retry-review').hidden = !failedReviews.has(row.id);
   $('save-note').disabled = !unsavedNotes.has(row.id);

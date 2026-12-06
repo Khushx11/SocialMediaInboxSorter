@@ -301,7 +301,10 @@ td { text-align: right; }
 .post-actions summary { display:flex; align-items:center; cursor:pointer; padding-inline:8px; }
 .post-actions menu { display:grid; gap:6px; position:absolute; right:0; top:90%; min-width:145px; background:var(--paper); z-index:1; padding:8px; margin:0; border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow-md); }
 .post-actions menu a { padding:6px; }
-.checkpoint-line { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+.post-source { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+.model-details { color: var(--muted); font-size: .85rem; }
+.model-details summary { width: fit-content; cursor: pointer; color: var(--link); }
+.model-details code { display: block; overflow-wrap: anywhere; user-select: all; }
 .file-input { position:absolute; width:1px; height:1px; min-height:0 !important; opacity:0; pointer-events:none; }
 #filters-toggle { display:none; }
 @media (max-width:1100px) {
@@ -332,7 +335,7 @@ td { text-align: right; }
 .virtual-posts .mention { align-content:start; overflow:hidden; }
 .virtual-posts .mention .excerpt { -webkit-line-clamp:3; }
 .virtual-posts .post-actions { position:relative; }
-.virtual-posts .checkpoint-line { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.virtual-posts .post-source { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
 /* The masthead wordmark uses the product's own name and a local script face. */
 :root {
