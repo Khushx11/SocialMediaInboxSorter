@@ -87,7 +87,7 @@ function postCard(row, fixedHeight = false) {
     cardAction('Compare', () => pinPost(row)), more);
   const details = node('details');
   const summary = node('summary');
-  const dots = node('span', '⋯');
+  const dots = node('span', '⋮');
   dots.setAttribute('aria-hidden', 'true');
   summary.append(dots);
   summary.setAttribute('aria-label', 'More actions for ' + postId(row));
