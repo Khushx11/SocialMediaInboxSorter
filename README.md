@@ -25,7 +25,7 @@ Open [127.0.0.1:8001](http://127.0.0.1:8001/). A fresh inbox opens empty. Import
 
 1. Open **Import posts**. Browse a file or preview the configured example CSV. Check validation counts and row-specific explanations. In strict mode, a row error blocks the entire batch.
 2. Choose **Score valid rows**, inspect the class and review-order distributions, then add the batch.
-3. Search by text or author and combine platform, sentiment, priority and review filters. Sort by priority then newest, or by newest across all priorities. Search and filters survive a reload through the local URL. Large queues render a scrolling window within each 100-post page. Use the arrow keys to move between posts in that window.
+3. Start with **Review first · unreviewed** or choose a sentiment shortcut. Search by text or author and combine platform, sentiment, priority and review filters. Sort by priority then newest, or by newest across all priorities. Search and filters survive a reload through the local URL. Large queues render a scrolling window within each 100-post page. Use the arrow keys to move between posts in that window.
 4. Open the post inspector. The original text remains visible while you record a disposition and note. Notes autosave and review decisions are committed locally.
 5. Open **Compare** to select two posts or edit a draft. Same-checkpoint comparisons show label, margin and score differences.
 6. Open **Export** to download the full inbox or reviewed posts only.

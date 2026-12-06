@@ -52,24 +52,42 @@ function pinPost(row) {
   saveView('pinned', pinned);
   navigate('/compare');
 }
+function postText(target, text) {
+  const mentions = /https?:\/\/[^\s]+|(?<![\p{L}\p{N}_.@])@[\p{L}\p{N}_]+(?:[.-][\p{L}\p{N}_]+)*/gu;
+  const content = document.createDocumentFragment();
+  let offset = 0;
+  for (const match of text.matchAll(mentions)) {
+    if (!match[0].startsWith('@')) continue;
+    content.append(text.slice(offset, match.index), node('span', match[0], 'handle'));
+    offset = match.index + match[0].length;
+  }
+  content.append(text.slice(offset));
+  target.replaceChildren(content);
+}
 function postCard(row, fixedHeight = false) {
   const article = node('article', '', 'post-card');
   const card = node('button', '', 'mention');
   card.type = 'button';
   card.dataset.id = row.id;
   card.setAttribute('aria-pressed', String(row.id === selected));
-  const excerpt = node('span', row.text, 'excerpt');
-  const sentiment = node('span', row.prediction?.label || 'Abstained', 'sentiment badge');
-  if (row.prediction) sentiment.dataset.tone = row.prediction.label;
+  const excerpt = node('span', '', 'excerpt');
+  postText(excerpt, row.text);
+  const label = row.prediction?.label || 'abstained';
+  const sentiment = node('span', label[0].toUpperCase() + label.slice(1), 'sentiment badge');
+  sentiment.dataset.tone = label;
+  if (label === 'abstained') sentiment.title = 'The model withheld its prediction.';
   const byline = node('span', '', 'post-byline');
   const initials = (row.author || 'Post').trim().split(/\s+/).slice(0, 2).map(word => [...word][0]).join('').toUpperCase();
   const avatar = node('span', initials, 'initials');
   avatar.setAttribute('aria-hidden', 'true');
   byline.append(avatar, platformLabel(row.platform), node('strong', row.author || 'Post'), node('time', displayDate(row)));
   const meta = node('span', '', 'post-meta');
-  meta.append(sentiment, priorityText(row), node('span', statusText(row), 'metadata'),
-    node('span', 'Margin ' + points(row.margin), 'metadata'));
-  card.append(byline, excerpt, meta);
+  const priority = node('span', row.tier, 'priority badge');
+  priority.dataset.tier = row.tier;
+  const status = statusText(row);
+  meta.append(priority, sentiment, node('span', status[0].toUpperCase() + status.slice(1), 'review-status'));
+  card.append(meta, byline, excerpt, node('span', row.reason, 'post-reason'));
+  article.dataset.tier = row.tier;
   card.onclick = () => selectMention(row.id);
   const actions = node('div', '', 'post-actions');
   const more = cardAction('Show more', () => {
@@ -181,9 +199,31 @@ function priorityText(row) {
   chip.dataset.tier = row.tier;
   return chip;
 }
+const reviewFirstShortcut = $('review-first-shortcut');
+const sentimentShortcuts = [...document.querySelectorAll('[data-queue-label]')];
+function reviewingFirst() {
+  return filter === 'Review first' && $('review-filter').value === 'unreviewed';
+}
+reviewFirstShortcut.onclick = () => {
+  const selected = reviewingFirst();
+  filter = selected ? 'All posts' : 'Review first';
+  $('review-filter').value = selected ? '' : 'unreviewed';
+  for (const control of $('filters').querySelectorAll('input')) control.checked = control.value === filter;
+  updateQueue();
+};
+for (const button of sentimentShortcuts) {
+  button.onclick = () => {
+    const control = $('sentiment-filter');
+    control.value = control.value === button.dataset.queueLabel ? '' : button.dataset.queueLabel;
+    updateQueue();
+  };
+}
+
 function renderQueue() {
   const query = $('search').value.trim().toLowerCase();
   const platform = $('platform-filter').value, sentiment = $('sentiment-filter').value, review = $('review-filter').value;
+  reviewFirstShortcut.setAttribute('aria-pressed', String(reviewingFirst()));
+  for (const button of sentimentShortcuts) button.setAttribute('aria-pressed', String(button.dataset.queueLabel === sentiment));
   const matches = items.filter(row => filters[filter](row) &&
     (!platform || row.platform === platform) &&
     (!sentiment || (row.prediction?.label || 'abstained') === sentiment) &&
@@ -259,6 +299,10 @@ function virtualCards(rows) {
 function renderSummary() {
   const counts = balance(items);
   $('total').textContent = items.length.toLocaleString();
+  $('review-first-count').textContent = items.filter(row =>
+    row.tier === 'Review first' && disposition(row) === 'unreviewed').length.toLocaleString();
+  for (const button of sentimentShortcuts) button.querySelector('strong').textContent =
+    counts[button.dataset.queueLabel].toLocaleString();
   $('needs').textContent = items.filter(row => ['unreviewed', 'needs_reply', 'escalate'].includes(disposition(row))).length.toLocaleString();
   const scored = items.length - counts.abstained;
   $('negative').textContent = percent(scored ? counts.negative / scored : null);
@@ -309,7 +353,7 @@ function renderInspector(keepNote = false) {
   $('identity').replaceChildren(platformLabel(row.platform),
     node('span', ' · ' + [row.author, displayDate(row), postId(row)].filter(Boolean).join(' · ')));
   $('identity').title = createdAt(row);
-  $('original').textContent = row.text;
+  postText($('original'), row.text);
   const url = $('post-url');
   url.hidden = true;
   url.removeAttribute('href');
@@ -717,7 +761,7 @@ function table(headers, rows) {
   return result;
 }
 function renderCompare() {
-  $('pinned-text').textContent = pinned?.text || 'Pin a post from the inspector.';
+  postText($('pinned-text'), pinned?.text || 'Pin a post from the inspector.');
   $('pinned-label').textContent = pinned ? pinned.prediction?.label || 'Abstained · No recognised vocabulary' : '';
   $('unpin').disabled = !pinned;
   $('use-selected').disabled = !active();

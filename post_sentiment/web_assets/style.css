@@ -369,3 +369,19 @@ td { text-align: right; }
     }
   }
 }
+
+.queue-shortcuts { display:flex; flex-wrap:wrap; gap:6px; margin-block:12px 8px; }
+.queue-shortcuts button { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:650; }
+.queue-shortcuts strong { min-width:1.4em; text-align:center; font-variant-numeric:tabular-nums; }
+.queue-shortcuts [aria-pressed=true] { outline:2px solid currentColor; outline-offset:-3px; }
+.queue-shortcuts button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+#review-first-shortcut, .post-meta .priority[data-tier="Review first"] { color:var(--warning); background:var(--warning-bg); }
+.post-meta .priority[data-tier="Monitor"] { color:var(--link); background:var(--selected); }
+.queue-shortcut[data-tone=negative] { color:var(--negative); background:var(--negative-bg); }
+.queue-shortcut[data-tone=positive] { color:var(--positive); background:var(--positive-bg); }
+.queue-shortcut[data-tone=neutral] { color:var(--neutral); background:var(--neutral-bg); }
+.queue-shortcut[data-tone=abstained], .post-meta .sentiment[data-tone=abstained] { color:var(--link); background:var(--selected); }
+.post-card[data-tier="Review first"] { border-inline-start:3px solid var(--warning); }
+.post-meta .badge { font-size:13px; line-height:20px; font-weight:700; }
+.post-meta .review-status, .post-reason { color:var(--muted); font-size:13px; font-weight:500; }
+.handle { color:var(--link); font-weight:600; }

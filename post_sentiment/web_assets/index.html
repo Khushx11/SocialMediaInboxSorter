@@ -55,6 +55,13 @@
       <section class="queue" aria-labelledby="queue-title" id="queue" tabindex="-1">
         <div class="section-head"><h2 id="queue-title">Posts to review</h2><button id="export" disabled>Export CSV</button></div>
         <p class="muted">Priority sets the review order. Its ability to identify urgent posts is unverified.</p>
+        <div class="queue-shortcuts" role="group" aria-label="Quick queue filters">
+          <button id="review-first-shortcut" class="queue-shortcut" type="button" aria-pressed="false">Review first · unreviewed <strong id="review-first-count">0</strong></button>
+          <button class="queue-shortcut" type="button" data-queue-label="negative" data-tone="negative" aria-pressed="false">Negative <strong>0</strong></button>
+          <button class="queue-shortcut" type="button" data-queue-label="neutral" data-tone="neutral" aria-pressed="false">Neutral <strong>0</strong></button>
+          <button class="queue-shortcut" type="button" data-queue-label="positive" data-tone="positive" aria-pressed="false">Positive <strong>0</strong></button>
+          <button class="queue-shortcut" type="button" data-queue-label="abstained" data-tone="abstained" aria-pressed="false" title="The model withheld its prediction.">Abstained <strong>0</strong></button>
+        </div>
         <div class="section-head"><span id="result-count" class="mono"></span>
           <label for="sort">Sort <select id="sort"><option value="priority">Priority</option><option value="newest" disabled>Newest</option></select></label></div>
         <div id="empty" class="empty"><img src="/inbox-mark.svg" width="44" height="44" alt=""><p>Import a CSV to start triage.</p><button id="empty-example" hidden>Preview example CSV</button></div>
