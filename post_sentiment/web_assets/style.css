@@ -298,7 +298,10 @@ td { text-align: right; }
 .post-actions { display:flex; gap:6px; flex-wrap:wrap; }
 .post-actions button, .post-actions summary { min-height:36px; font-size:13px; }
 .post-actions details { position:relative; margin-inline-start:auto; }
-.post-actions summary { display:flex; align-items:center; cursor:pointer; padding-inline:8px; }
+.post-actions summary { display:grid; place-items:center; min-width:44px; cursor:pointer; border-radius:var(--radius-sm); }
+.post-actions summary::-webkit-details-marker { display:none; }
+.post-actions summary span { font-size:22px; line-height:1; }
+.post-actions summary:hover, .post-actions details[open] summary { background:var(--selected); }
 .post-actions menu { display:grid; gap:6px; position:absolute; right:0; top:90%; min-width:145px; background:var(--paper); z-index:1; padding:8px; margin:0; border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow-md); }
 .post-actions menu a { padding:6px; }
 .post-source { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }

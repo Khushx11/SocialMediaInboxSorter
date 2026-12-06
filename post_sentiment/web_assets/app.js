@@ -86,7 +86,10 @@ function postCard(row, fixedHeight = false) {
     cardAction('Add note', () => { selectMention(row.id); $('note').focus(); }),
     cardAction('Compare', () => pinPost(row)), more);
   const details = node('details');
-  const summary = node('summary', 'More');
+  const summary = node('summary');
+  const dots = node('span', '⋯');
+  dots.setAttribute('aria-hidden', 'true');
+  summary.append(dots);
   summary.setAttribute('aria-label', 'More actions for ' + postId(row));
   const menu = node('div', '', 'post-menu');
   menu.append(cardAction('Copy post ID', async () => {
