@@ -385,3 +385,74 @@ td { text-align: right; }
 .post-meta .badge { font-size:13px; line-height:20px; font-weight:700; }
 .post-meta .review-status, .post-reason { color:var(--muted); font-size:13px; font-weight:500; }
 .handle { color:var(--link); font-weight:600; }
+
+/* Review tools share spacing and keep long content inside their own panels. */
+.mast-inner { display:flex; flex-wrap:wrap; gap:8px 24px; min-height:64px; padding-block:8px; }
+.mast-inner .brand { flex:0 1 auto; min-width:0; gap:6px 10px; flex-wrap:wrap; }
+.header-actions { flex:0 1 auto; min-width:0; gap:8px 16px; }
+.header-actions .theme-control, .header-actions .reference-nav { gap:6px; }
+.panel-heading { gap:12px; align-items:center; }
+.panel-heading h2 { min-width:0; }
+.panel-heading button { flex:none; }
+#compare-dialog { width:min(940px, calc(100% - 1.5rem)); }
+.compare-grid { gap:14px; align-items:start; }
+.compare-panel { min-width:0; display:grid; gap:8px; padding:16px; border:1px solid var(--line); border-radius:var(--radius-md); }
+.compare-panel h3, .compare-panel p, .compare-panel label, .compare-panel blockquote { margin:0; }
+.compare-panel select, .compare-panel textarea { display:block; width:100%; min-width:0; max-width:100%; }
+.compare-panel select { text-overflow:ellipsis; }
+#compare-form { display:grid; min-width:0; gap:8px; }
+.compare-panel #unpin { justify-self:start; }
+.compare-scope { margin:12px 0 0; }
+#compare-results:not(:empty) { margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
+#compare-results:empty { display:none; }
+.compare-panel p:empty { display:none; }
+#benchmark-dialog { width:min(860px, 100%); padding:clamp(12px, 3vw, 24px); }
+#benchmark-content { display:grid; gap:12px; margin-bottom:16px; }
+#benchmark-content > .warning { margin:0; }
+.benchmark-section, .inspector-source, .inspector-note, .inspector-evidence, .export-selection { min-width:0; padding:14px; border:1px solid var(--line); border-radius:var(--radius-md); }
+.benchmark-section h3 { margin-bottom:8px; }
+.benchmark-section p:last-child { margin-bottom:0; }
+.benchmark-disclosure, .export-details details { margin-top:8px; border-top:1px solid var(--line); padding-top:8px; }
+.benchmark-disclosure summary, .export-details summary { color:var(--link); cursor:pointer; padding-block:4px; }
+.benchmark-disclosure p { margin:6px 0; overflow-wrap:anywhere; }
+.benchmark-section .scroll { max-width:100%; }
+.benchmark-section table { min-width:430px; }
+.benchmark-section table th { text-align:left; }
+.benchmark-section table td { white-space:nowrap; }
+.filter-heading { gap:6px; margin-bottom:8px; }
+.filter-heading button { margin:0; min-height:32px; font-size:12px; }
+.filter-fields { display:grid; gap:6px; }
+.filter-preferences { display:flex; align-items:end; flex-wrap:wrap; gap:8px; border-top:1px solid var(--line); padding-top:8px; }
+.filter-preferences > div { flex:1 1 100px; min-width:0; }
+.filter-preferences button { flex:0 1 auto; margin:0; }
+#filters-drawer .filters { padding:0; margin:0; }
+#filters-drawer #filters-title { display:none; }
+#filters-drawer .filter-heading { justify-content:flex-end; }
+#filters-drawer .filter-fields { grid-template-columns:repeat(auto-fit, minmax(min(100%, 130px),1fr)); }
+.inspector .panel-heading { margin-bottom:12px; }
+.inspector-source #identity { margin-top:0; }
+.inspector-source blockquote { margin-bottom:0; }
+.inspector #review-controls { margin-block:12px; }
+.inspector-note { margin-bottom:12px; }
+.inspector-note label { margin-top:0; }
+.inspector-evidence h3 { margin-bottom:8px; }
+.inspector-actions { margin-top:12px; }
+.export-selection > :first-child { margin-top:0; }
+.export-count { font-weight:650; }
+.export-selection select { width:100%; }
+.export-selection p:not(:first-child) { margin:8px 0 0; }
+.export-selection p:empty, #export-status:empty { display:none; }
+.export-formats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:12px; }
+.export-formats > div { min-width:0; }
+.export-formats button { width:100%; }
+.export-formats p { margin:5px 0 0; }
+#export-status { margin:10px 0 0; }
+@media (max-width:767px) {
+  .mast-inner { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:6px; padding-block:8px; }
+  .mast-inner .brand { justify-self:start; }
+  .header-actions { display:flex; flex-wrap:wrap; gap:6px 10px; }
+  .header-actions .reference-nav { margin-inline-start:auto; }
+  .masthead .reference-nav a { padding-inline:5px; }
+  .compare-grid, .export-formats { grid-template-columns:minmax(0,1fr); }
+  .compare-panel { padding:12px; }
+}

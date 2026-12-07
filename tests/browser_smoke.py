@@ -106,6 +106,43 @@ def check_design_system(context, address):
     page.close()
 
 
+def check_panel_layout(context, address):
+    page = context.new_page()
+    for width in (360, 768, 1024, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(address)
+        expect(page.locator("#loading")).to_be_hidden()
+        if page.locator("#close-inspector").is_visible():
+            page.locator("#close-inspector").click()
+            expect(page.locator("#inspector")).to_be_hidden()
+        assert page.locator(".masthead").evaluate("""header => {
+          const controls = [...header.querySelectorAll('.brand, #theme, #open-import, .reference-nav a')];
+          const boxes = controls.map(control => control.getBoundingClientRect());
+          return boxes.every((a, index) => a.left >= 0 && a.right <= innerWidth &&
+            boxes.slice(index + 1).every(b => a.right <= b.left || b.right <= a.left ||
+              a.bottom <= b.top || b.bottom <= a.top));
+        }"""), f"Header controls overlap at {width}px."
+        if width <= 1100:
+            page.locator("#filters-toggle").click()
+            expect(page.locator("#filters-dialog")).to_be_visible()
+            assert page.locator("#filters-dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            page.locator("#filters-dialog [data-close]").click()
+        else:
+            expect(page.locator("#filters-panel")).to_be_visible()
+        for name, ready in (
+            ("compare", "#second-post"), ("export", "#download-workbook"),
+            ("benchmark", ".benchmark-section"),
+        ):
+            page.goto(address + name)
+            panel = page.locator(f"#{name}-dialog")
+            expect(panel.locator(ready).first).to_be_visible()
+            assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), (name, width)
+        page.goto(address + "post/demo-002")
+        expect(page.locator("#inspector")).to_be_visible()
+        assert page.locator("#inspector").evaluate("el => el.scrollWidth <= el.clientWidth + 1"), width
+    page.close()
+
+
 def verify(browser, address, model):
     with browser.new_context(viewport={"width": 1440, "height": 950}, accept_downloads=True) as context:
         page = context.new_page()
@@ -224,7 +261,8 @@ def verify(browser, address, model):
 
         page.locator("#pin").click()
         expect(page).to_have_url(re.compile(re.escape(address + "compare") + r"(?:\?.*)?$"))
-        page.locator("#second-post").select_option(label="TikTok · Jordan · demo-004")
+        jordan = page.locator("#second-post").get_by_role("option", name=re.compile(r"^TikTok · Jordan · "))
+        page.locator("#second-post").select_option(value=jordan.get_attribute("value"))
         expect(page.locator("#compare-results tbody tr")).to_have_count(3)
         capture(page, "compare")
         def changed_model(route):
@@ -315,6 +353,7 @@ def verify(browser, address, model):
         expect(page).to_have_url(address + "inbox")
         assert not errors, errors
         check_design_system(context, address)
+        check_panel_layout(context, address)
 
     race_context = browser.new_context()
     delayed = race_context.new_page()

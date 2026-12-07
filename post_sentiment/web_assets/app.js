@@ -780,13 +780,19 @@ function renderCompare() {
   target.append(node('p', (pinned.prediction.label === current.prediction.label ? 'Label unchanged' : 'Label changed') +
     ' · Leading margin ' + points(margin(pinned.prediction)) + ' → ' + points(margin(current.prediction)) +
     ' (' + delta(margin(current.prediction) - margin(pinned.prediction)) + ')'),
-    table(['Class', 'Pinned', 'Current', 'Change'], classes.map(name => [name, percent(before[name]), percent(after[name]), delta(after[name] - before[name])])));
+    benchmarkTable(table(['Class', 'Pinned', 'Current', 'Change'], classes.map(name => [name, percent(before[name]), percent(after[name]), delta(after[name] - before[name])])), 'Class score comparison'));
+}
+function comparePostLabel(row) {
+  const preview = row.text.trim().replace(/\s+/g, ' ');
+  const characters = [...preview];
+  const excerpt = characters.length > 48 ? characters.slice(0, 48).join('') + '…' : preview;
+  return [row.platform, row.author === 'Dataset participant' ? '' : row.author, excerpt].filter(Boolean).join(' · ');
 }
 function openCompare() {
   $('compare-guidance').textContent = items.length < 2 ? 'Import two posts to compare saved scores, or analyse a draft below.' : 'Choose two saved posts or score a draft.';
   for (const id of ['first-post', 'second-post']) {
     $(id).replaceChildren(new Option('Choose a post', ''), ...items.map(row =>
-      new Option([row.platform, row.author, postId(row)].filter(Boolean).join(' · '), row.id)));
+      new Option(comparePostLabel(row), row.id)));
   }
   $('first-post').value = pinned?.id || '';
   renderCompare();
@@ -848,9 +854,11 @@ function drawReport(target, report) {
   const matrix = table(['Actual / predicted', ...names, 'Recall', 'Support'], names.map((name, i) => [
     name, ...lr.confusion_matrix[i].map(value => value.toLocaleString()), percent(lr.class_metrics[name].recall), lr.class_metrics[name].support.toLocaleString(),
   ]));
-  target.append(benchmarkTable(ranking, 'Model metrics'),
-    node('p', 'Confusion matrix. Rows are actual classes. Recall is the share of each class classified correctly.'),
-    benchmarkTable(matrix, 'Confusion matrix'));
+  const details = node('details', '', 'benchmark-disclosure');
+  details.append(node('summary', 'Confusion matrix'),
+    node('p', 'Rows are actual classes. Recall is the share of each class classified correctly.', 'muted'),
+    benchmarkTable(matrix, 'Confusion matrix table'));
+  target.append(benchmarkTable(ranking, 'Model metrics'), details);
 }
 function benchmarkTable(content, label) {
   const wrap = node('div', '', 'scroll');
@@ -871,7 +879,7 @@ function drawTransfer(target, transfer, checkpoint) {
   ]));
   const source = node('a', 'Full transfer results and input hashes');
   source.href = 'https://github.com/Khushx11/TwitterSentimentAnalysis/blob/main/research/benchmark/transfer-rerun.json';
-  target.append(node('h3', 'External cohort evaluation'), node('p', summary),
+  target.append(node('p', summary),
     benchmarkTable(cohorts, 'External cohort metrics'),
     node('p', 'Metrics are calculated on scored posts. Each cohort uses its own publisher labels or label mapping. Independent human-adjudicated evaluation remains pending.'), source);
 }
@@ -885,27 +893,43 @@ async function openBenchmark() {
   try { session = await request('/api/session'); }
   catch { session = undefined; }
   const report = session?.evaluation;
-  area.replaceChildren(node('h3', 'Loaded checkpoint'), node('p', session?.checkpoint || 'Checkpoint unavailable'),
-    node('p', session?.model_id || '', 'mono'));
-  if (report?.source) {
-    const source = node('a', 'Loaded evaluation source');
-    source.href = report.source;
-    area.append(source);
+  const loaded = node('section', '', 'benchmark-section');
+  loaded.append(node('h3', 'Loaded checkpoint'), node('p', session?.checkpoint || 'Checkpoint unavailable'));
+  if (session?.model_id || report?.source) {
+    const provenance = node('details', '', 'benchmark-disclosure');
+    provenance.append(node('summary', 'Checkpoint details'));
+    if (session?.model_id) provenance.append(node('p', session.model_id, 'mono'));
+    if (report?.source) {
+      const source = node('a', 'Loaded evaluation source');
+      source.href = report.source;
+      provenance.append(source);
+    }
+    loaded.append(provenance);
   }
-  if (report) drawReport(area, report);
-  else area.append(node('p', 'No evaluation record attached.'));
-  if (report?.dataset === committed.dataset && report.logistic_regression.macro_recall !== committed.logistic_regression.macro_recall) {
-    area.append(node('p', `Loaded and committed results differ · ${percent(report.logistic_regression.macro_recall)} versus ${percent(committed.logistic_regression.macro_recall)} macro recall. Difference: ${(Math.abs(report.logistic_regression.macro_recall - committed.logistic_regression.macro_recall) * 100).toFixed(2)} percentage points. The reason for this difference remains unverified.`, 'warning'));
-  }
+  if (report) drawReport(loaded, report);
+  else loaded.append(node('p', 'No evaluation record attached.'));
+  const archive = node('section', '', 'benchmark-section');
+  archive.append(node('h3', 'Committed TweetEval benchmark'));
   const source = node('a', 'Committed TweetEval source');
   source.href = committed.source;
-  area.append(node('h3', 'Committed TweetEval benchmark'), source);
-  drawReport(area, committed);
+  archive.append(source);
+  drawReport(archive, committed);
   const neutralIndex = committed.class_order.indexOf('neutral');
   const negativeIndex = committed.class_order.indexOf('negative');
   const historic = committed.logistic_regression;
-  area.append(node('p', `Published test split: ${committed.split_sizes.test.toLocaleString()} posts, including ${historic.class_metrics.neutral.support.toLocaleString()} neutral. Logistic regression classified ${historic.confusion_matrix[neutralIndex][negativeIndex].toLocaleString()} actual neutral posts as negative.`));
-  if (committed.external_transfer) drawTransfer(area, committed.external_transfer, session?.model_id);
+  archive.append(node('p', `Published test split: ${committed.split_sizes.test.toLocaleString()} posts, including ${historic.class_metrics.neutral.support.toLocaleString()} neutral. Logistic regression classified ${historic.confusion_matrix[neutralIndex][negativeIndex].toLocaleString()} actual neutral posts as negative.`, 'muted'));
+  area.replaceChildren(loaded);
+  if (report?.dataset === committed.dataset && report.logistic_regression.macro_recall !== historic.macro_recall) {
+    const difference = (Math.abs(report.logistic_regression.macro_recall - historic.macro_recall) * 100).toFixed(2);
+    area.append(node('p', `Loaded and committed results differ · ${percent(report.logistic_regression.macro_recall)} versus ${percent(historic.macro_recall)} macro recall. Difference: ${difference} percentage points. The reason for this difference remains unverified.`, 'warning'));
+  }
+  area.append(archive);
+  if (committed.external_transfer) {
+    const external = node('section', '', 'benchmark-section');
+    external.append(node('h3', 'External cohort evaluation'));
+    drawTransfer(external, committed.external_transfer, session?.model_id);
+    area.append(external);
+  }
 }
 $('inspect-benchmark').onclick = () => navigate('/benchmark');
 function updateLocation(path, push = true) {
