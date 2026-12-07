@@ -68,6 +68,20 @@ export async function patchRow(id, patch) {
   if (result) updates.postMessage('mentions');
   return result;
 }
+export async function removeRow(id) {
+  await transact(['mentions', 'view'], 'readwrite', (store, _done, transaction) => {
+    const view = transaction.objectStore('view');
+    for (const key of ['selected', 'pinned']) {
+      view.get(key).onsuccess = event => {
+        const value = event.target.result;
+        if (value === id || value?.id === id) view.delete(key);
+      };
+    }
+    store.delete(id);
+  });
+  updates.postMessage('mentions');
+}
+
 export const onRowsChanged = listener => { updates.onmessage = listener; };
 
 export async function seedExample(exampleId, rows) {

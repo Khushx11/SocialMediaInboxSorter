@@ -456,3 +456,95 @@ td { text-align: right; }
   .compare-grid, .export-formats { grid-template-columns:minmax(0,1fr); }
   .compare-panel { padding:12px; }
 }
+
+:root {
+  --motion-instant:80ms; --motion-fast:140ms; --motion-base:220ms;
+  --motion-slow:320ms; --motion-slower:440ms;
+  --ease-spring:cubic-bezier(.28,1.3,.64,1);
+}
+.mobile-only, .mobile-action-bar { display:none; }
+.export-scope-control { grid-column:1/-1; }
+.export-scope-control select { width:100%; }
+@keyframes card-enter { from { opacity:0; transform:translateY(8px); } }
+@keyframes sheet-enter { from { opacity:.65; transform:translateY(100%); } }
+@keyframes active-tab { from { opacity:.7; transform:scale(.92); } to { opacity:1; transform:scale(1.08); } }
+@keyframes toast-enter { from { opacity:0; transform:translateY(24px); } }
+#rows.queue-arrival > .post-card:nth-child(-n+7) { animation:card-enter var(--motion-base) var(--ease-out) both; animation-delay:var(--card-delay,0ms); }
+.toast { animation:toast-enter var(--motion-base) var(--ease-out); }
+#mobile-post-actions { display:grid; gap:8px; }
+#mobile-post-actions a { display:flex; align-items:center; min-height:44px; }
+#post-actions-status:empty { display:none; }
+@media (max-width:767px) {
+  .desktop-action, #open-import, #empty-example, #export, .header-actions .reference-nav a[href="/benchmark"] { display:none !important; }
+  .mobile-only { display:inline-grid; }
+  .mobile-action-bar { display:flex; position:sticky; z-index:1; bottom:0; gap:8px; align-items:center;
+    padding:10px 0 max(10px, env(safe-area-inset-bottom)); margin-top:12px; border-top:1px solid var(--line); background:var(--paper); }
+  .mobile-action-bar button, .export-action-bar button { min-width:44px; min-height:44px; padding-inline:8px; }
+  .mobile-action-bar .primary { flex:1; }
+  .post-actions { gap:8px; flex-wrap:nowrap; }
+  .post-actions > button { flex:0 1 auto; min-width:44px; padding-inline:6px; white-space:nowrap; }
+  .post-actions .card-overflow { margin-inline-start:auto; place-items:center; font-size:22px; }
+  .post-actions .note-action { font-size:0; }
+  .post-actions .note-action::after { content:"Note"; font-size:13px; }
+  .post-actions .review-action::before { content:"✓"; margin-inline-end:4px; }
+  .post-actions .note-action::before { content:"✎"; font-size:14px; margin-inline-end:4px; }
+  .post-actions .compare-action::before { content:"⇄"; margin-inline-end:4px; }
+  .post-card .mention { touch-action:pan-y; -webkit-touch-callout:none; transform:translateX(var(--swipe-x,0px)); transition:transform var(--motion-base) var(--ease-spring); }
+  .post-card .mention[data-swipe] { transition:none; }
+  .post-card:has(.mention[data-swipe=review]) { background:var(--positive-bg); }
+  .post-card:has(.mention[data-swipe=actions]) { background:var(--selected); }
+  .post-card .mention:active:not([data-swipe]) { transform:scale(.98); }
+  .workspace-nav a[aria-current=page] span:first-child { animation:active-tab var(--motion-base) var(--ease-spring) both; }
+  #filters-dialog[open], #export-dialog[open], #post-actions-dialog[open] { animation:sheet-enter var(--motion-slow) var(--ease-spring); }
+  #export-dialog, #post-actions-dialog { inset:auto 0 0; margin:0 auto; width:100%; max-width:100%; max-height:85dvh; border-radius:16px 16px 0 0; }
+  .sheet-grip { display:grid; place-items:center; height:44px; touch-action:none; }
+  .sheet-grip::before { content:""; width:36px; height:4px; border-radius:4px; background:var(--border-strong); }
+  .inspector.open { animation:sheet-enter var(--motion-base) var(--ease-out); }
+  .inspector #review-controls button { margin:0; }
+  #review-controls { display:flex; gap:8px; flex-wrap:wrap; }
+  .export-action-bar { position:sticky; bottom:0; grid-template-columns:44px minmax(0,1fr) minmax(0,1fr);
+    gap:8px; padding:8px 0 max(8px, env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--paper); }
+  .export-action-bar > p, .export-action-bar > div > p { display:none; }
+  .export-action-bar #download-workbook { font-size:0; }
+  .export-action-bar #download-workbook::after { content:"XLSX"; font-size:13px; }
+  .filter-heading button, .export-details summary, .benchmark-disclosure summary { min-height:44px; }
+  .inspector .toast { bottom:84px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .post-card .mention[data-swipe], .post-card .mention:active:not([data-swipe]) { transform:none; }
+}
+
+
+.sheet-grip { display:none; }
+.scores-static progress { animation:none; }
+.toast.leaving { animation:toast-leave 180ms var(--ease-standard) both; }
+@keyframes toast-leave { to { opacity:0; transform:translateY(16px); } }
+:root.identity-transition::view-transition-old(root),
+:root.identity-transition::view-transition-new(root) { animation:none; }
+:root.identity-transition::view-transition-group(post-identity) {
+  animation-duration:var(--motion-base); animation-timing-function:var(--ease-out);
+}
+@media (max-width:767px) {
+  .sheet-grip { display:grid; }
+  :root.identity-transition .inspector.open { animation:none; }
+}
+
+@media (max-width:767px) {
+  .workspace-nav::before { content:""; position:absolute; z-index:-1; top:5px; left:0; width:56px; height:44px; border-radius:10px;
+    background:var(--selected); transform:translateX(var(--tab-indicator-x,0)); transition:transform var(--motion-base) var(--ease-spring); pointer-events:none; }
+  .workspace-nav a[aria-current=page] { background:transparent; }
+  .workspace-nav a:not([aria-current=page]) span:first-child { opacity:.65; }
+  .workspace-nav a:active span:first-child { transform:scale(1.02); }
+  .toast { bottom:calc(126px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width:767px) {
+  .workspace-nav { padding-inline-end:calc(82px + env(safe-area-inset-right)); }
+  #floating-import { bottom:calc(7px + env(safe-area-inset-bottom)); right:calc(10px + env(safe-area-inset-right)); }
+  .inspector .mobile-action-bar { bottom:-16px; margin-inline:-16px; padding-inline:16px; padding-bottom:max(16px, env(safe-area-inset-bottom)); }
+}
+@media (max-width:375px) {
+  .workspace-nav a { padding-inline:4px; font-size:11px; }
+}
+#sort-home:empty, #filter-sort-home:empty { display:none; }
+#filter-sort-home #sort { display:block; margin-top:4px; }

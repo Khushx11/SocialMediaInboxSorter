@@ -17,7 +17,7 @@ python -m pip install .
 python -m post_sentiment.web
 ```
 
-Choose **System**, **Light** or **Dark** in the top bar and **Comfortable** or **Compact** in Filters. Desktop uses a collapsible navigation rail. Mobile uses bottom tabs, a filter sheet and a full-screen inspector. Preferences are saved locally. [Dark inbox preview](docs/screenshots/inbox-dark.png). The screenshots use fictional browser test posts to demonstrate the workflow.
+Choose **System**, **Light** or **Dark** in the top bar and **Comfortable** or **Compact** in Filters. Desktop uses a collapsible navigation rail. Mobile uses bottom tabs, a filter sheet and a full-screen inspector. Preferences are saved locally. [Dark inbox preview](docs/screenshots/inbox-dark.png) · [Mobile interaction guide](docs/mobile-interaction.md). The screenshots use fictional browser test posts to demonstrate the workflow.
 
 Open [127.0.0.1:8001](http://127.0.0.1:8001/). A fresh inbox opens empty. Import your own CSV or configure a locally held dataset sample with `--example-csv /path/to/posts.csv`. The bundled smoke-test scorer lets you try the workflow offline. To use the evaluated model, start the same server with `--model /path/to/model.joblib` and a trusted checkpoint. The [official benchmark instructions](research/benchmark/README.md#reproduce-the-official-split) show how to build that checkpoint.
 

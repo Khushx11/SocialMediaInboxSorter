@@ -112,16 +112,25 @@ def check_panel_layout(context, address):
         page.set_viewport_size({"width": width, "height": 844})
         page.goto(address)
         expect(page.locator("#loading")).to_be_hidden()
-        if page.locator("#close-inspector").is_visible():
-            page.locator("#close-inspector").click()
+        back = page.locator("#mobile-inspector-back" if width < 768 else "#close-inspector")
+        if back.is_visible():
+            back.click()
             expect(page.locator("#inspector")).to_be_hidden()
         assert page.locator(".masthead").evaluate("""header => {
           const controls = [...header.querySelectorAll('.brand, #theme, #open-import, .reference-nav a')];
-          const boxes = controls.map(control => control.getBoundingClientRect());
+          const boxes = controls.filter(control => control.getClientRects().length).map(control => control.getBoundingClientRect());
           return boxes.every((a, index) => a.left >= 0 && a.right <= innerWidth &&
             boxes.slice(index + 1).every(b => a.right <= b.left || b.right <= a.left ||
               a.bottom <= b.top || b.bottom <= a.top));
         }"""), f"Header controls overlap at {width}px."
+        if width < 768:
+            assert page.locator("#floating-import").evaluate("""button => {
+              const box = button.getBoundingClientRect();
+              return [...document.querySelectorAll('.workspace-nav a')].every(tab => {
+                const bounds = tab.getBoundingClientRect();
+                return !bounds.width || bounds.right <= box.left;
+              });
+            }"""), f"Import overlaps a bottom tab at {width}px."
         if width <= 1100:
             page.locator("#filters-toggle").click()
             expect(page.locator("#filters-dialog")).to_be_visible()
@@ -338,8 +347,50 @@ def verify(browser, address, model):
         expect(page.locator("#inspector")).to_be_visible()
         expect(page.locator("#inspector")).to_have_attribute("aria-modal", "true")
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-        page.locator("#close-inspector").click()
+        expect(page.locator("#open-import")).to_be_hidden()
+        expect(page.locator("#export")).to_be_hidden()
+        expect(page.locator("#save-note")).to_be_hidden()
+        save = page.locator("#save-review")
+        expect(save).to_be_disabled()
+        page.locator("#note").fill("Mobile review note")
+        page.get_by_role("button", name="No action", exact=True).click()
+        expect(page.get_by_role("button", name="No action", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(save).to_be_enabled()
+        save.click()
+        expect(page.locator("#note-status")).to_have_text("Review saved locally.")
+        expect(save).to_be_disabled()
+        page.locator("#mobile-inspector-more").click()
+        expect(page.get_by_role("button", name="Copy text", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Remove from inbox")).to_be_visible()
+        page.locator("#post-actions-dialog [data-close]").click()
+        page.locator("#mobile-inspector-back").click()
         expect(page.locator("#inspector")).to_be_hidden()
+        page.goto(address + "post/demo-002")
+        expect(page.locator("#note")).to_have_value("Mobile review note")
+        expect(page.get_by_role("button", name="No action", exact=True)).to_have_attribute("aria-pressed", "true")
+        page.locator("#mobile-inspector-compare").click()
+        expect(page.locator("#compare-dialog")).to_be_visible()
+        first = page.locator("#first-post")
+        second = page.locator("#second-post")
+        first_id = first.input_value()
+        second.select_option(index=1 if second.locator("option").nth(1).get_attribute("value") != first_id else 2)
+        second_id = second.input_value()
+        page.locator("#swap-posts").click()
+        expect(first).to_have_value(second_id)
+        expect(second).to_have_value(first_id)
+        page.locator("#clear-comparison").click()
+        expect(first).to_have_value("")
+        expect(second).to_have_value("")
+        page.get_by_role("button", name="Back from Compare").click()
+        page.locator("#mobile-inspector-back").click()
+        expect(page.locator("#inspector")).to_be_hidden()
+        card = page.locator(".mention").filter(has_text="Unreviewed").first
+        card.evaluate("""el => {
+            for (const [type, x] of [['pointerdown', 40], ['pointermove', 155], ['pointerup', 155]]) {
+                el.dispatchEvent(new PointerEvent(type, {pointerType:'touch', isPrimary:true, clientX:x, clientY:40}));
+            }
+        }""")
+        expect(page.locator("#announcement")).to_contain_text("Post marked reviewed.")
         page.locator("#filters-toggle").click()
         expect(page.locator("#filters-dialog")).to_be_visible()
         page.keyboard.press("Escape")

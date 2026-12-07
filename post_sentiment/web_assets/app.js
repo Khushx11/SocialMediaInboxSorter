@@ -1,5 +1,5 @@
 import {columns, createdAt, disposition, postId, reviewed, reviewCSV, reviewRecords, scoringCSV} from './export.js';
-import {addRows, getView, onRowsChanged, patchRow, readRows, resetRows, seedExample, setView} from './storage.js';
+import {addRows, getView, onRowsChanged, patchRow, readRows, removeRow, resetRows, seedExample, setView} from './storage.js';
 
 const $ = id => document.getElementById(id);
 const node = (tag, text = '', className = '') => Object.assign(document.createElement(tag), {textContent: text, className});
@@ -64,6 +64,107 @@ function postText(target, text) {
   content.append(text.slice(offset));
   target.replaceChildren(content);
 }
+function haptic() {
+  navigator.vibrate?.(10);
+}
+
+function openPostActions(row) {
+  const dialog = $('post-actions-dialog');
+  const copy = (label, value) => cardAction(label, async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      dialog.close();
+      announce(label === 'Copy text' ? 'Post text copied.' : 'Post ID copied.', true);
+    } catch {
+      $('post-actions-status').textContent = 'Clipboard unavailable. You can select and copy text in the inspector.';
+    }
+  });
+  const source = sourceLink(row);
+  const report = cardAction('Report issue', () => {
+    dialog.close();
+    if (selected !== row.id) selectMention(row.id);
+    $('note').focus();
+    const note = $('note');
+    if (!note.value.startsWith('Issue:') && note.value.length < note.maxLength - 8) {
+      note.value = 'Issue: ' + note.value;
+      note.dispatchEvent(new Event('input'));
+    }
+    $('note-status').textContent = 'Describe the issue here, then save the review. This note stays local.';
+  });
+  const remove = cardAction('Remove from inbox', async () => {
+    if (!confirm('Remove post ' + postId(row) + ' and its saved review from this inbox?')) return;
+    remove.disabled = true;
+    try {
+      await removeRow(row.id);
+      unsavedNotes.delete(row.id);
+      mobileStatuses.delete(row.id);
+      if (pinned?.id === row.id) pinned = undefined;
+      if (selected === row.id) {
+        selected = undefined;
+        updateLocation('/inbox');
+      }
+      dialog.close();
+      await refreshRows();
+      announce('Post removed from this inbox.', true);
+    } catch {
+      $('post-actions-status').textContent = 'Could not remove the post. Try again.';
+      remove.disabled = false;
+    }
+  });
+  remove.className = 'danger';
+  const status = node('p');
+  status.id = 'post-actions-status';
+  status.setAttribute('role', 'status');
+  $('mobile-post-actions').replaceChildren(copy('Copy post ID', postId(row)), copy('Copy text', row.text),
+    ...(source ? [source] : []), report, remove, status);
+  open('post-actions-dialog');
+}
+
+function attachCardGestures(card, row) {
+  let start, longPress, ignoreClickUntil = 0;
+  const stop = () => {
+    clearTimeout(longPress);
+    start = undefined;
+    card.style.removeProperty('--swipe-x');
+    delete card.dataset.swipe;
+  };
+  card.addEventListener('pointerdown', event => {
+    if (!compact.matches || event.pointerType !== 'touch' || !event.isPrimary) return;
+    start = {x: event.clientX, y: event.clientY, time: performance.now(), dragging: false};
+    longPress = setTimeout(() => {
+      if (!start) return;
+      ignoreClickUntil = performance.now() + 750;
+      stop();
+      haptic();
+      openPostActions(row);
+    }, 500);
+  });
+  card.addEventListener('pointermove', event => {
+    if (!start) return;
+    const dx = event.clientX - start.x, dy = event.clientY - start.y;
+    if (Math.hypot(dx, dy) > 8) clearTimeout(longPress);
+    if (!start.dragging && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 12) { stop(); return; }
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) start.dragging = true;
+    if (!start.dragging) return;
+    card.dataset.swipe = dx > 0 ? 'review' : 'actions';
+    card.style.setProperty('--swipe-x', Math.max(-80, Math.min(dx, 80)) + 'px');
+  });
+  card.addEventListener('pointercancel', stop);
+  card.addEventListener('pointerup', event => {
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const fast = Math.abs(dx) >= 48 && Math.abs(dx) / Math.max(1, performance.now() - start.time) > .75;
+    const committed = start.dragging && (Math.abs(dx) >= card.clientWidth * .25 || fast);
+    if (start.dragging) ignoreClickUntil = performance.now() + 350;
+    stop();
+    if (!committed) return;
+    if (dx < 0) { haptic(); openPostActions(row); }
+    else if (!reviewed(row)) saveStatus(row.id, {status: 'reviewed', reviewed_at: new Date().toISOString()}, 'Post marked reviewed.');
+  });
+  card.addEventListener('click', event => {
+    if (event.detail && performance.now() < ignoreClickUntil) event.stopImmediatePropagation();
+  }, true);
+}
 function postCard(row, fixedHeight = false) {
   const article = node('article', '', 'post-card');
   const card = node('button', '', 'mention');
@@ -88,7 +189,7 @@ function postCard(row, fixedHeight = false) {
   meta.append(priority, sentiment, node('span', status[0].toUpperCase() + status.slice(1), 'review-status'));
   card.append(meta, byline, excerpt, node('span', row.reason, 'post-reason'));
   article.dataset.tier = row.tier;
-  card.onclick = () => selectMention(row.id);
+  card.onclick = () => transitionIdentity(byline, () => selectMention(row.id), () => $('identity'));
   const actions = node('div', '', 'post-actions');
   const more = cardAction('Show more', () => {
     if (fixedHeight) { selectMention(row.id); return; }
@@ -98,12 +199,22 @@ function postCard(row, fixedHeight = false) {
     more.textContent = expanded ? 'Show less' : 'Show more';
   });
   more.setAttribute('aria-expanded', 'false');
+  more.className = 'desktop-action';
   more.hidden = true;
   if (row.text.length > 70) requestAnimationFrame(() => { more.hidden = excerpt.scrollHeight <= excerpt.clientHeight + 1; });
-  actions.append(cardAction('Review', () => { selectMention(row.id); $('review-controls').querySelector('button').focus(); }),
-    cardAction('Add note', () => { selectMention(row.id); $('note').focus(); }),
-    cardAction('Compare', () => pinPost(row)), more);
-  const details = node('details');
+  const review = cardAction('Review', () => { selectMention(row.id); $('review-controls').querySelector('button').focus(); });
+  review.className = 'review-action';
+  const note = cardAction('Add note', () => { selectMention(row.id); $('note').focus(); });
+  note.className = 'note-action';
+  const compare = cardAction('Compare', () => pinPost(row));
+  compare.className = 'compare-action';
+  actions.append(review, note, compare, more);
+  const mobileMore = cardAction('⋮', () => openPostActions(row));
+  mobileMore.className = 'mobile-only card-overflow';
+  mobileMore.setAttribute('aria-label', 'More actions for ' + postId(row));
+  actions.append(mobileMore);
+  attachCardGestures(card, row);
+  const details = node('details', '', 'desktop-action');
   const summary = node('summary');
   const dots = node('span', '⋮');
   dots.setAttribute('aria-hidden', 'true');
@@ -136,7 +247,11 @@ function announce(message, success = false) {
   toast.hidden = !success;
   if (!success) return;
   toast.textContent = message;
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+  toast.classList.remove('leaving');
+  toastTimer = setTimeout(() => {
+    toast.classList.add('leaving');
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 180);
+  }, 3500);
 }
 let session, items = [], selected, pinned, current, storageAvailable = false;
 const compact = matchMedia("(max-width: 767px)");
@@ -167,12 +282,88 @@ async function refreshRows() {
   renderInspector(document.activeElement === $('note'));
 }
 onRowsChanged(() => refreshRows().catch(writeFailure));
+const closingPanels = new WeakSet();
+function closePanel(dialog, offset = 0) {
+  if (!compact.matches || reducedMotion.matches || !dialog.querySelector('.sheet-grip')) {
+    dialog.close();
+    return;
+  }
+  if (closingPanels.has(dialog)) return;
+  closingPanels.add(dialog);
+  const exit = dialog.animate([
+    {transform: 'translateY(' + offset + 'px)', opacity: 1},
+    {transform: 'translateY(100%)', opacity: .65},
+  ], {duration: 220, easing: 'cubic-bezier(.2,0,0,1)'});
+  exit.finished.catch(() => {}).finally(() => {
+    if (dialog.open) dialog.close();
+    closingPanels.delete(dialog);
+  });
+}
+for (const grip of document.querySelectorAll('.sheet-grip')) {
+  const dialog = grip.closest('dialog');
+  let start;
+  dialog.addEventListener('cancel', event => {
+    if (compact.matches && !reducedMotion.matches) {
+      event.preventDefault();
+      closePanel(dialog);
+    }
+  });
+  grip.addEventListener('pointerdown', event => {
+    if (!compact.matches || !event.isPrimary) return;
+    start = {y: event.clientY, time: performance.now()};
+    grip.setPointerCapture(event.pointerId);
+  });
+  grip.addEventListener('pointermove', event => {
+    if (!start || reducedMotion.matches) return;
+    dialog.style.transform = 'translateY(' + Math.max(0, event.clientY - start.y) + 'px)';
+  });
+  grip.addEventListener('pointerup', event => {
+    if (!start) return;
+    const distance = event.clientY - start.y;
+    const fast = distance > 24 && distance / Math.max(1, performance.now() - start.time) > .55;
+    start = undefined;
+    dialog.style.removeProperty('transform');
+    if (distance > 76 || fast) closePanel(dialog, distance);
+    else if (distance > 0 && !reducedMotion.matches) {
+      dialog.animate([{transform: 'translateY(' + distance + 'px)'}, {transform: 'translateY(0)'}],
+        {duration: 220, easing: 'cubic-bezier(.28,1.3,.64,1)'});
+    }
+  });
+  grip.addEventListener('pointercancel', () => {
+    start = undefined;
+    dialog.style.removeProperty('transform');
+  });
+}
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function transitionIdentity(from, update, destination) {
+  if (!compact.matches || reducedMotion.matches || !document.startViewTransition || !from) {
+    update();
+    return;
+  }
+  const root = document.documentElement;
+  if (root.classList.contains('identity-transition')) { update(); return; }
+  root.classList.add('identity-transition');
+  from.style.viewTransitionName = 'post-identity';
+  let to;
+  const transition = document.startViewTransition(() => {
+    from.style.removeProperty('view-transition-name');
+    update();
+    to = destination();
+    if (to) to.style.viewTransitionName = 'post-identity';
+  });
+  transition.finished.catch(() => {}).finally(() => {
+    from.style.removeProperty('view-transition-name');
+    to?.style.removeProperty('view-transition-name');
+    root.classList.remove('identity-transition');
+  });
+}
+
 function open(id) {
   const dialog = $(id);
   if (!dialog.open) dialog.showModal();
 }
 for (const button of document.querySelectorAll('[data-close]')) {
-  button.onclick = () => button.closest('dialog').close();
+  button.onclick = () => closePanel(button.closest('dialog'));
 }
 function balance(rows) {
   const counts = {negative: 0, neutral: 0, positive: 0, abstained: 0};
@@ -219,7 +410,7 @@ for (const button of sentimentShortcuts) {
   };
 }
 
-function renderQueue() {
+function renderQueue(animate = false) {
   const query = $('search').value.trim().toLowerCase();
   const platform = $('platform-filter').value, sentiment = $('sentiment-filter').value, review = $('review-filter').value;
   reviewFirstShortcut.setAttribute('aria-pressed', String(reviewingFirst()));
@@ -259,6 +450,8 @@ function renderQueue() {
     controls.append(previous, node('span', 'Page ' + (pageIndex + 1) + ' of ' + pageCount), next);
     cards.push(controls);
   }
+  $('rows').classList.toggle('queue-arrival', animate);
+  if (animate) cards.slice(0, 7).forEach((card, index) => card.style.setProperty('--card-delay', index * 40 + 'ms'));
   $('rows').replaceChildren(...cards);
 }
 function virtualCards(rows) {
@@ -344,6 +537,7 @@ $('inspector').addEventListener('keydown', event => {
     controls[0].focus();
   }
 });
+const revealedScores = new Set();
 function renderInspector(keepNote = false) {
   const row = active();
   $('inspector').hidden = !row;
@@ -369,7 +563,8 @@ function renderInspector(keepNote = false) {
     ? 'Prediction: ' + row.prediction.label + ' · Learned features present · Margin ' + points(row.margin)
     : 'Prediction withheld · No recognised vocabulary.')];
   if (row.prediction) {
-    const scores = node('div', '', 'scores');
+    const scores = node('div', '', revealedScores.has(row.id) ? 'scores scores-static' : 'scores');
+    revealedScores.add(row.id);
     for (const name of classes) {
       const line = node('div');
       line.dataset.tone = name;
@@ -389,8 +584,9 @@ function renderInspector(keepNote = false) {
   $('evidence').replaceChildren(...evidence);
   $('retry-review').hidden = !failedReviews.has(row.id);
   $('save-note').disabled = !unsavedNotes.has(row.id);
+  $('save-review').disabled = savingStatuses.has(row.id) || (!mobileStatuses.has(row.id) && !unsavedNotes.has(row.id));
   document.querySelectorAll('[data-review]').forEach(button => {
-    button.setAttribute('aria-pressed', String(button.dataset.review === disposition(row)));
+    button.setAttribute('aria-pressed', String(button.dataset.review === (compact.matches ? mobileStatuses.get(row.id) ?? disposition(row) : disposition(row))));
     button.disabled = savingStatuses.has(row.id);
   });
 }
@@ -407,11 +603,14 @@ $('close-inspector').onclick = async () => {
   const id = selected;
   await saveView('selected', undefined);
   if (selected !== id) return;
-  selected = undefined;
-  updateLocation('/inbox');
-  renderInspector();
-  renderQueue();
-  ($('rows').querySelector('[data-id="' + id + '"]') || $('queue')).focus();
+  const returnCard = () => $('rows').querySelector('[data-id="' + id + '"]');
+  transitionIdentity($('identity'), () => {
+    selected = undefined;
+    updateLocation('/inbox');
+    renderInspector();
+    renderQueue();
+    (returnCard() || $('queue')).focus();
+  }, () => returnCard()?.querySelector('.post-byline'));
 };
 const filterInputs = {q: 'search', platform: 'platform-filter', sentiment: 'sentiment-filter', status: 'review-filter', sort: 'sort'};
 function currentQuery() {
@@ -438,13 +637,14 @@ function restoreQuery() {
 function updateQueue() {
   pageIndex = 0;
   history.replaceState({}, '', location.pathname + currentQuery());
-  renderQueue();
+  renderQueue(true);
 }
 let searchTimer;
 $('search').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(updateQueue, 200); };
 for (const id of ['sort', 'platform-filter', 'sentiment-filter', 'review-filter']) $(id).onchange = updateQueue;
 const drawerLayout = matchMedia('(max-width: 1100px)');
 function moveFilters() {
+  $(compact.matches ? 'filter-sort-home' : 'sort-home').append($('sort-field'));
   if (drawerLayout.matches) $('filters-drawer').append($('filters-panel'));
   else {
     $('filters-dialog').close();
@@ -452,6 +652,7 @@ function moveFilters() {
   }
 }
 drawerLayout.addEventListener('change', moveFilters);
+compact.addEventListener('change', moveFilters);
 moveFilters();
 $('filters-toggle').onclick = () => {
   open('filters-dialog');
@@ -488,10 +689,11 @@ function setBusy(button, busy, label) {
 }
 let noteWrite = 0;
 const unsavedNotes = new Map();
+const mobileStatuses = new Map();
 const failedReviews = new Map();
 const savingStatuses = new Set();
 window.addEventListener('beforeunload', event => {
-  if (!unsavedNotes.size) return;
+  if (!unsavedNotes.size && !mobileStatuses.size) return;
   event.preventDefault();
   event.returnValue = '';
 });
@@ -508,6 +710,7 @@ async function saveReview(id, patch, message, noteVersion) {
       $('save-note').disabled = true;
     }
     if (noteVersion === undefined || noteVersion === noteWrite) announce(message, noteVersion === undefined);
+    if (compact.matches && 'status' in patch) haptic();
   } catch {
     if ('status' in patch) {
       failedReviews.set(id, {patch, message});
@@ -533,7 +736,14 @@ async function saveStatus(id, patch, message) {
 for (const button of document.querySelectorAll('[data-review]')) {
   button.onclick = () => {
     const status = button.dataset.review;
-    if (active() && disposition(active()) !== status) {
+    const row = active();
+    if (!row) return;
+    if (compact.matches) {
+      if (disposition(row) === status) mobileStatuses.delete(row.id);
+      else mobileStatuses.set(row.id, status);
+      renderInspector(true);
+      $('note-status').textContent = 'Save review to apply your changes.';
+    } else if (disposition(row) !== status) {
       saveStatus(selected, {status, reviewed_at: status === 'unreviewed' ? null : new Date().toISOString()},
         'Post marked ' + status.replaceAll('_', ' ') + '.');
     }
@@ -553,7 +763,41 @@ $('save-note').onclick = saveNote;
 $('note').oninput = () => {
   if (!active()) return;
   unsavedNotes.set(selected, $('note').value);
-  saveNote();
+  if (compact.matches) {
+    $('save-review').disabled = false;
+    $('note-status').textContent = 'Save review to apply your changes.';
+  } else saveNote();
+};
+$('mobile-inspector-back').onclick = () => $('close-inspector').click();
+$('mobile-inspector-compare').onclick = () => { if (active()) pinPost(active()); };
+$('mobile-inspector-more').onclick = () => { if (active()) openPostActions(active()); };
+$('save-review').onclick = async () => {
+  const row = active();
+  if (!row) return;
+  const status = mobileStatuses.get(row.id);
+  const note = unsavedNotes.get(row.id);
+  const patch = {};
+  if (status !== undefined) Object.assign(patch, {status, reviewed_at: status === 'unreviewed' ? null : new Date().toISOString()});
+  if (note !== undefined) patch.note = note;
+  if (!Object.keys(patch).length) return;
+  savingStatuses.add(row.id);
+  renderInspector(true);
+  $('note-status').textContent = 'Saving review…';
+  try {
+    if (!await patchRow(row.id, patch)) throw new Error('Missing post.');
+    if (mobileStatuses.get(row.id) === status) mobileStatuses.delete(row.id);
+    if (unsavedNotes.get(row.id) === note) unsavedNotes.delete(row.id);
+    await refreshRows();
+    if (selected === row.id) $('note-status').textContent = 'Review saved locally.';
+    haptic();
+    announce('Review saved locally.', true);
+  } catch {
+    if (selected === row.id) $('note-status').textContent = 'Could not save. Try Save review again.';
+    haptic();
+  } finally {
+    savingStatuses.delete(row.id);
+    renderInspector(true);
+  }
 };
 $('open-rule').onclick = () => open('rule-dialog');
 
@@ -764,6 +1008,7 @@ function renderCompare() {
   postText($('pinned-text'), pinned?.text || 'Pin a post from the inspector.');
   $('pinned-label').textContent = pinned ? pinned.prediction?.label || 'Abstained · No recognised vocabulary' : '';
   $('unpin').disabled = !pinned;
+  $('swap-posts').disabled = !pinned || !items.some(row => row.id === current?.rowId);
   $('use-selected').disabled = !active();
   const target = $('compare-results');
   target.replaceChildren();
@@ -795,6 +1040,7 @@ function openCompare() {
       new Option(comparePostLabel(row), row.id)));
   }
   $('first-post').value = pinned?.id || '';
+  $('second-post').value = current?.rowId || '';
   renderCompare();
   open('compare-dialog');
 }
@@ -805,11 +1051,11 @@ $('first-post').onchange = () => {
 };
 $('second-post').onchange = () => {
   const row = items.find(item => item.id === $('second-post').value);
-  if (!row) return;
   analysisVersion++;
+  if (!row) { current = undefined; renderCompare(); return; }
   $('compare-text').value = row.text;
   $('compare-status').textContent = 'Showing saved class scores.';
-  current = {prediction: row.prediction, modelId: row.modelId};
+  current = {prediction: row.prediction, modelId: row.modelId, rowId: row.id};
   renderCompare();
 };
 $('pin').onclick = () => { if (active()) pinPost(active()); };
@@ -821,13 +1067,40 @@ $('use-selected').onclick = () => {
   $('compare-text').dispatchEvent(new Event('input'));
   $('compare-text').focus();
 };
-$('compare-text').oninput = () => { analysisVersion++; current = undefined; $('compare-status').textContent = ''; renderCompare(); };
+$('compare-text').oninput = () => { analysisVersion++; current = undefined; $('second-post').value = ''; $('compare-status').textContent = ''; renderCompare(); };
+$('mobile-compare').onclick = () => {
+  if (current?.rowId && pinned) {
+    renderCompare();
+    $('compare-results').scrollIntoView({block: 'nearest'});
+    return;
+  }
+  $('compare-form').requestSubmit();
+};
+$('swap-posts').onclick = () => {
+  const second = items.find(row => row.id === current?.rowId);
+  if (!pinned || !second) return;
+  const first = pinned;
+  pinned = second;
+  saveView('pinned', pinned);
+  $('first-post').value = second.id;
+  $('second-post').value = first.id;
+  $('second-post').dispatchEvent(new Event('change'));
+};
+$('clear-comparison').onclick = () => {
+  pinned = current = undefined;
+  analysisVersion++;
+  saveView('pinned', undefined);
+  for (const id of ['first-post', 'second-post', 'compare-text']) $(id).value = '';
+  $('compare-status').textContent = 'Comparison cleared.';
+  renderCompare();
+};
 $('compare-form').onsubmit = async event => {
   event.preventDefault();
   const text = $('compare-text').value;
   if (!text.trim()) { $('compare-status').textContent = 'Enter a post to analyse.'; return; }
   const version = ++analysisVersion;
   setBusy($('compare-submit'), true, 'Analysing…');
+  setBusy($('mobile-compare'), true, 'Comparing…');
   $('compare-status').textContent = 'Analysing text…';
   try {
     const prediction = await request('/api/predict', text);
@@ -841,6 +1114,7 @@ $('compare-form').onsubmit = async event => {
     $('compare-status').textContent = error.message.includes('training vocabulary') ? 'No recognised vocabulary.' : error.message;
   } finally {
     setBusy($('compare-submit'), false);
+    setBusy($('mobile-compare'), false);
     renderCompare();
   }
 };
@@ -932,12 +1206,21 @@ async function openBenchmark() {
   }
 }
 $('inspect-benchmark').onclick = () => navigate('/benchmark');
+function moveTabIndicator() {
+  if (!compact.matches) return;
+  const nav = document.querySelector('.workspace-nav');
+  const tab = nav.querySelector('[aria-current=page]') || nav.querySelector('a[href="/inbox"]');
+  const bounds = tab.getBoundingClientRect();
+  nav.style.setProperty('--tab-indicator-x', bounds.left + bounds.width / 2 - nav.getBoundingClientRect().left - 28 + 'px');
+}
+window.addEventListener('resize', moveTabIndicator);
 function updateLocation(path, push = true) {
   if (push && location.pathname !== path) history.pushState({}, '', path + currentQuery());
   for (const link of document.querySelectorAll('.masthead nav a, .workspace-nav a')) {
     if (link.pathname === location.pathname && (link.id !== 'inspect-nav' || location.pathname.startsWith('/post/'))) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  moveTabIndicator();
 }
 function navigate(path, push = true) {
   for (const dialog of document.querySelectorAll('dialog[open]:not(#import-dialog):not(#rule-dialog)')) dialog.close();
@@ -971,6 +1254,7 @@ document.addEventListener('click', event => {
   if (link?.getAttribute('aria-disabled') === 'true') { event.preventDefault(); return; }
   if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
+  if (compact.matches && link.closest('.workspace-nav')) haptic();
   navigate(link.pathname);
 });
 for (const [id, route] of [['compare-dialog','/compare'], ['benchmark-dialog','/benchmark'], ['export-dialog','/export'], ['limitations-dialog','/limitations']]) {
@@ -990,6 +1274,7 @@ $('reset').onclick = async () => {
     await resetRows();
     selected = pinned = current = undefined;
     unsavedNotes.clear();
+    mobileStatuses.clear();
     failedReviews.clear();
     await refreshRows();
     navigate('/inbox');
@@ -1033,7 +1318,8 @@ async function loadDemo() {
   $('loading').hidden = true;
   renderSummary();
   restoreQuery();
-  render();
+  renderQueue(true);
+  renderInspector();
   if (location.pathname !== '/inbox') navigate(location.pathname, false);
   else updateLocation('/inbox', false);
   if (compact.matches && active()) $('inspector-title').focus();
