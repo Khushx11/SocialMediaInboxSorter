@@ -98,6 +98,7 @@ function openPostActions(row) {
       await removeRow(row.id);
       unsavedNotes.delete(row.id);
       mobileStatuses.delete(row.id);
+      reviewBaselines.delete(row.id);
       if (pinned?.id === row.id) pinned = undefined;
       if (selected === row.id) {
         selected = undefined;
@@ -280,6 +281,7 @@ async function refreshRows() {
   renderSummary();
   renderQueue();
   renderInspector(document.activeElement === $('note'));
+  if ($('export-dialog').open) renderExport(items);
 }
 onRowsChanged(() => refreshRows().catch(writeFailure));
 const closingPanels = new WeakSet();
@@ -690,6 +692,13 @@ function setBusy(button, busy, label) {
 let noteWrite = 0;
 const unsavedNotes = new Map();
 const mobileStatuses = new Map();
+const reviewBaselines = new Map();
+function rememberReviewField(row, field) {
+  const baseline = reviewBaselines.get(row.id) || {};
+  if (!Object.hasOwn(baseline, field)) baseline[field] = row[field];
+  reviewBaselines.set(row.id, baseline);
+}
+
 const failedReviews = new Map();
 const savingStatuses = new Set();
 window.addEventListener('beforeunload', event => {
@@ -739,8 +748,15 @@ for (const button of document.querySelectorAll('[data-review]')) {
     const row = active();
     if (!row) return;
     if (compact.matches) {
-      if (disposition(row) === status) mobileStatuses.delete(row.id);
-      else mobileStatuses.set(row.id, status);
+      if (disposition(row) === status) {
+        mobileStatuses.delete(row.id);
+        const baseline = reviewBaselines.get(row.id);
+        if (baseline) { delete baseline.status; delete baseline.reviewed_at; }
+      } else {
+        rememberReviewField(row, 'status');
+        rememberReviewField(row, 'reviewed_at');
+        mobileStatuses.set(row.id, status);
+      }
       renderInspector(true);
       $('note-status').textContent = 'Save review to apply your changes.';
     } else if (disposition(row) !== status) {
@@ -764,7 +780,8 @@ $('note').oninput = () => {
   if (!active()) return;
   unsavedNotes.set(selected, $('note').value);
   if (compact.matches) {
-    $('save-review').disabled = false;
+    rememberReviewField(active(), 'note');
+    $('save-review').disabled = savingStatuses.has(selected);
     $('note-status').textContent = 'Save review to apply your changes.';
   } else saveNote();
 };
@@ -773,7 +790,7 @@ $('mobile-inspector-compare').onclick = () => { if (active()) pinPost(active());
 $('mobile-inspector-more').onclick = () => { if (active()) openPostActions(active()); };
 $('save-review').onclick = async () => {
   const row = active();
-  if (!row) return;
+  if (!row || savingStatuses.has(row.id)) return;
   const status = mobileStatuses.get(row.id);
   const note = unsavedNotes.get(row.id);
   const patch = {};
@@ -784,9 +801,37 @@ $('save-review').onclick = async () => {
   renderInspector(true);
   $('note-status').textContent = 'Saving review…';
   try {
-    if (!await patchRow(row.id, patch)) throw new Error('Missing post.');
-    if (mobileStatuses.get(row.id) === status) mobileStatuses.delete(row.id);
-    if (unsavedNotes.get(row.id) === note) unsavedNotes.delete(row.id);
+    const baseline = reviewBaselines.get(row.id) || {};
+    const expected = Object.fromEntries(Object.keys(patch)
+      .filter(key => Object.hasOwn(baseline, key)).map(key => [key, baseline[key]]));
+    let updated = await patchRow(row.id, patch, expected);
+    if (updated === null) {
+      const latest = (await readRows()).find(post => post.id === row.id);
+      if (!latest) throw new Error('Missing post.');
+      const decisions = status === undefined ? '' : '\nSaved decision: ' + statusText(latest) + '\nYour decision: ' + status.replaceAll('_', ' ');
+      const notes = note === undefined ? '' : '\nSaved note: ' + (latest.note || '(empty)') + '\nYour note: ' + (note || '(empty)');
+      if (!confirm('This post changed in another tab. Apply your draft over the saved changes?' + decisions + notes)) {
+        await refreshRows();
+        if (selected === row.id) $('note-status').textContent = 'Another tab updated this review. Your draft is still here.';
+        return;
+      }
+      updated = await patchRow(row.id, patch, Object.fromEntries(Object.keys(expected).map(key => [key, latest[key]])));
+      if (updated === null) {
+        if (selected === row.id) $('note-status').textContent = 'The review changed again. Your draft is still here.';
+        return;
+      }
+    }
+    if (!updated) throw new Error('Missing post.');
+    if (mobileStatuses.get(row.id) === status) {
+      mobileStatuses.delete(row.id);
+      delete baseline.status;
+      delete baseline.reviewed_at;
+    }
+    if (unsavedNotes.get(row.id) === note) {
+      unsavedNotes.delete(row.id);
+      delete baseline.note;
+    } else if (note !== undefined) baseline.note = updated.note;
+    if (!Object.keys(baseline).length) reviewBaselines.delete(row.id);
     await refreshRows();
     if (selected === row.id) $('note-status').textContent = 'Review saved locally.';
     haptic();
@@ -959,7 +1004,8 @@ function renderExport(rows) {
   $('export-summary').textContent = count + ' reviewed · ' + unreviewed + ' unreviewed';
   $('export-warning').hidden = !unreviewed || $('export-scope').value === 'reviewed';
   $('export-warning').textContent = 'This download includes unreviewed posts.';
-  $('download-workbook').disabled = $('download').disabled = !($('export-scope').value === 'reviewed' ? count : rows.length);
+  const unavailable = !($('export-scope').value === 'reviewed' ? count : rows.length);
+  for (const id of ['download', 'download-workbook']) $(id).disabled = unavailable || $(id).getAttribute('aria-busy') === 'true';
 }
 $('export-columns').textContent = columns.join(', ');
 $('export-scope').onchange = () => renderExport(items);
@@ -1004,6 +1050,7 @@ function table(headers, rows) {
   result.append(head, body);
   return result;
 }
+let comparisonReady = false;
 function renderCompare() {
   postText($('pinned-text'), pinned?.text || 'Pin a post from the inspector.');
   $('pinned-label').textContent = pinned ? pinned.prediction?.label || 'Abstained · No recognised vocabulary' : '';
@@ -1012,7 +1059,7 @@ function renderCompare() {
   $('use-selected').disabled = !active();
   const target = $('compare-results');
   target.replaceChildren();
-  if (!current) return;
+  if (!current || compact.matches && !comparisonReady) return;
   target.append(node('p', 'Current prediction: ' + (current.prediction?.label || 'Abstained · No recognised vocabulary')));
   if (!pinned) return;
   if (pinned.modelId !== current.modelId) {
@@ -1045,6 +1092,7 @@ function openCompare() {
   open('compare-dialog');
 }
 $('first-post').onchange = () => {
+  comparisonReady = false;
   pinned = items.find(row => row.id === $('first-post').value);
   saveView('pinned', pinned);
   renderCompare();
@@ -1052,9 +1100,10 @@ $('first-post').onchange = () => {
 $('second-post').onchange = () => {
   const row = items.find(item => item.id === $('second-post').value);
   analysisVersion++;
-  if (!row) { current = undefined; renderCompare(); return; }
+  comparisonReady = false;
+  if (!row) { current = undefined; $('compare-status').textContent = ''; renderCompare(); return; }
   $('compare-text').value = row.text;
-  $('compare-status').textContent = 'Showing saved class scores.';
+  $('compare-status').textContent = compact.matches ? 'Saved post selected. Tap Compare to see the result.' : 'Showing saved class scores.';
   current = {prediction: row.prediction, modelId: row.modelId, rowId: row.id};
   renderCompare();
 };
@@ -1069,7 +1118,9 @@ $('use-selected').onclick = () => {
 };
 $('compare-text').oninput = () => { analysisVersion++; current = undefined; $('second-post').value = ''; $('compare-status').textContent = ''; renderCompare(); };
 $('mobile-compare').onclick = () => {
-  if (current?.rowId && pinned) {
+  if (current?.rowId) {
+    comparisonReady = true;
+    $('compare-status').textContent = 'Showing saved class scores.';
     renderCompare();
     $('compare-results').scrollIntoView({block: 'nearest'});
     return;
@@ -1088,6 +1139,7 @@ $('swap-posts').onclick = () => {
 };
 $('clear-comparison').onclick = () => {
   pinned = current = undefined;
+  comparisonReady = false;
   analysisVersion++;
   saveView('pinned', undefined);
   for (const id of ['first-post', 'second-post', 'compare-text']) $(id).value = '';
@@ -1107,6 +1159,7 @@ $('compare-form').onsubmit = async event => {
     if (version !== analysisVersion) return;
     if (!prediction.model_id) throw new Error('The prediction response is missing its checkpoint identifier.');
     current = {prediction, modelId: prediction.model_id};
+    comparisonReady = true;
     $('compare-status').textContent = 'Analysis complete.';
   } catch (error) {
     if (version !== analysisVersion) return;
@@ -1152,7 +1205,7 @@ function drawTransfer(target, transfer, checkpoint) {
     percent(row.macro_recall), percent(row.macro_f1),
   ]));
   const source = node('a', 'Full transfer results and input hashes');
-  source.href = 'https://github.com/Khushx11/TwitterSentimentAnalysis/blob/main/research/benchmark/transfer-rerun.json';
+  source.href = 'https://github.com/Khushx11/SocialMediaInboxSorter/blob/main/research/benchmark/transfer-rerun.json';
   target.append(node('p', summary),
     benchmarkTable(cohorts, 'External cohort metrics'),
     node('p', 'Metrics are calculated on scored posts. Each cohort uses its own publisher labels or label mapping. Independent human-adjudicated evaluation remains pending.'), source);
@@ -1275,6 +1328,7 @@ $('reset').onclick = async () => {
     selected = pinned = current = undefined;
     unsavedNotes.clear();
     mobileStatuses.clear();
+    reviewBaselines.clear();
     failedReviews.clear();
     await refreshRows();
     navigate('/inbox');

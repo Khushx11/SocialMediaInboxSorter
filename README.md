@@ -1,10 +1,14 @@
 # Social Media Inbox Sorter
 
-**See what needs a reply first.** Import social posts, rank them by sentiment evidence, review what needs attention, and export a human-checked inbox.
+**Review imported social posts and take a checked inbox into your next handover.** Sort a CSV by sentiment evidence, inspect each post, record decisions and notes, then export reviewed rows.
 
 ![Mixed-platform inbox with filters, priority reasons and review status](docs/screenshots/inbox.png)
 
 Project by Khush Bhavin Maru · Adelaide University (Australia) MAAIM.
+
+[Run locally](#quick-start) · [Review workflow](#review-workflow) · [Benchmark](#research-appendix)
+
+Formerly Twitter Sentiment Analysis.
 
 ## What the desk does
 
@@ -26,11 +30,11 @@ Open [127.0.0.1:8001](http://127.0.0.1:8001/). A fresh inbox opens empty. Import
 1. Open **Import posts**. Browse a file or preview the configured example CSV. Check validation counts and row-specific explanations. In strict mode, a row error blocks the entire batch.
 2. Choose **Score valid rows**, inspect the class and review-order distributions, then add the batch.
 3. Start with **Review first · unreviewed** or choose a sentiment shortcut. Search by text or author and combine platform, sentiment, priority and review filters. Sort by priority then newest, or by newest across all priorities. Search and filters survive a reload through the local URL. Large queues render a scrolling window within each 100-post page. Use the arrow keys to move between posts in that window.
-4. Open the post inspector. The original text remains visible while you record a disposition and note. Notes autosave and review decisions are committed locally.
-5. Open **Compare** to select two posts or edit a draft. Same-checkpoint comparisons show label, margin and score differences.
-6. Open **Export** to download the full inbox or reviewed posts only.
+4. Open the post inspector. The original text stays visible while you record a decision and note. Desktop saves edits as you work. On mobile, **Save review** commits the draft together and asks for confirmation if another tab changed the same fields.
+5. Open **Compare** to select two posts or edit a draft. On mobile, tap **Compare** once the selection is ready. Same-checkpoint comparisons show label, margin and score differences.
+6. Open **Export** to download all posts or reviewed posts only as CSV or XLSX. The open export sheet refreshes counts when another tab saves a review.
 
-[Post inspector](docs/screenshots/inspector.png) · [Compare](docs/screenshots/compare.png) · [Export](docs/screenshots/export.png) · [75-second walkthrough script](docs/demo-script.md)
+[Post inspector](docs/screenshots/inspector.png) · [Mobile review](docs/screenshots/mobile-review.png) · [Compare](docs/screenshots/compare.png) · [Export](docs/screenshots/export.png) · [75-second walkthrough script](docs/demo-script.md)
 
 ## What is verified
 
@@ -57,7 +61,15 @@ The `social-media-inbox-sorter-review.csv` export contains `post_id, platform, a
 
 ## Research appendix
 
-The optional **Benchmark** view distinguishes the loaded checkpoint from the committed evaluation. The current evaluated checkpoint reports **62.27%** TweetEval macro recall. The committed report records **62.23%**. The **0.04 percentage-point** difference has an unverified cause. The official-split benchmark was subsequently rerun, and the fresh checkpoint was evaluated on all six external cohorts. External evaluation results are separated by dataset. Instagram and YouTube checks use limited publisher-labelled cohorts. TikTok and Facebook use different label targets, documented alongside the metrics. Independent cross-platform validation remains open.
+The **Benchmark** view shows the attached checkpoint, the historical committed result and six separately reported transfer cohorts. The official TweetEval test set contains 12,284 posts.
+
+| Model | Macro recall | Macro-F1 | Accuracy |
+| --- | ---: | ---: | ---: |
+| Logistic regression | 62.27% | 60.90% | 61.01% |
+| Linear SVM | 60.94% | 59.95% | 60.31% |
+| Majority baseline | 33.33% | 21.72% | 48.33% |
+
+The table uses the fresh official-split run. The historical logistic regression result is **62.23% macro recall**, and the cause of the **0.04 percentage-point** difference remains unverified. Reddit, airline complaints, Instagram, YouTube, TikTok and Facebook each have separate transfer results. Several cohorts use publisher or mapped labels. Independent human-adjudicated cross-platform validation remains open. [Official-split results](research/benchmark/in-domain-rerun.json) · [External cohort results](research/benchmark/transfer-rerun.json)
 
 [Benchmark screenshot](docs/screenshots/benchmark.png) · [External cohort screenshot](docs/screenshots/benchmark-transfer.png) · [Model card](research/model_card.md) · [Benchmark, dataset provenance and reproduction](research/benchmark/README.md)
 

@@ -55,11 +55,15 @@ export async function addRows(mentions) {
   if (result) updates.postMessage('mentions');
   return result;
 }
-export async function patchRow(id, patch) {
+export async function patchRow(id, patch, expected = {}) {
   const result = await transact('mentions', 'readwrite', (store, done) => {
     store.get(id).onsuccess = event => {
       const row = event.target.result;
       if (!row) return;
+      if (Object.entries(expected).some(([key, value]) => row[key] !== value)) {
+        done(null);
+        return;
+      }
       const updated = {...row, ...patch};
       store.put(updated);
       done(updated);
