@@ -1,5 +1,9 @@
 # Social Media Inbox Sorter
 
+<!-- hosted-project-site -->
+[Open the hosted project preview](https://khushx11.github.io/SocialMediaInboxSorter/) · GitHub Pages
+<!-- /hosted-project-site -->
+
 **Review imported social posts and take a checked inbox into your next handover.** Sort a CSV by sentiment evidence, inspect each post, record decisions and notes, then export reviewed rows.
 
 ![Mixed-platform inbox with filters, priority reasons and review status](docs/screenshots/inbox.png)
