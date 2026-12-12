@@ -1,7 +1,7 @@
 # Social Media Inbox Sorter
 
 <!-- hosted-project-site -->
-[Open the hosted project preview](https://khushx11.github.io/SocialMediaInboxSorter/) · GitHub Pages
+[Open the hosted project preview](https://khushx11-social-media-inbox-sorter.vercel.app/) · Vercel
 <!-- /hosted-project-site -->
 
 **Review imported social posts and take a checked inbox into your next handover.** Sort a CSV by sentiment evidence, inspect each post, record decisions and notes, then export reviewed rows.
