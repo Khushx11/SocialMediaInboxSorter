@@ -1,7 +1,9 @@
 # Social Media Inbox Sorter
 
 <!-- hosted-project-site -->
-[Open the hosted app](https://khushx11-social-media-inbox-sorter.vercel.app/) · Interactive workspace · synthetic checkpoint
+[Open the hosted app](https://khushx11-social-media-inbox-sorter.vercel.app/) · TweetEval classifier · interactive review
+
+The hosted logistic regression checkpoint was fitted on 45,615 training posts and evaluated on 12,284 test posts. [Reproduced metrics](research/benchmark/hosted.json) include the pinned split hashes. The server processes imported text and workbook exports. Review state lives in this browser. Use fictional or non-sensitive data.
 <!-- /hosted-project-site -->
 
 **Review imported social posts and take a checked inbox into your next handover.** Sort a CSV by sentiment evidence, inspect each post, record decisions and notes, then export reviewed rows.
